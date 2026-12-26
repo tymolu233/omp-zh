@@ -487,7 +487,7 @@ async function callChatCompletionOnce(
 				method: "POST",
 				headers,
 				body: JSON.stringify(payload),
-				signal: AbortSignal.timeout(120_000),
+				signal: AbortSignal.timeout(240_000),
 			});
 			if (!res.ok) {
 				const errBody = await res.text().catch(() => "");
