@@ -59,6 +59,7 @@ jobs:
           TRANSLATE_API_BASE: ${{ vars.TRANSLATE_API_BASE }}
           TRANSLATE_API_KEY: ${{ secrets.TRANSLATE_API_KEY }}
           TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL }}
+          TRANSLATE_REASONING_EFFORT: ${{ vars.TRANSLATE_REASONING_EFFORT }}
         run: bun scripts/sync-upstream.ts --check-api
 
       - name: Full re-translate into isolated branch exp/full-retranslate
@@ -70,6 +71,7 @@ jobs:
           TRANSLATE_API_BASE: ${{ vars.TRANSLATE_API_BASE }}
           TRANSLATE_API_KEY: ${{ secrets.TRANSLATE_API_KEY }}
           TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL }}
+          TRANSLATE_REASONING_EFFORT: ${{ vars.TRANSLATE_REASONING_EFFORT }}
           IS_RESUME: ${{ inputs.retranslate_resume }}
         run: |
           set -euo pipefail
@@ -169,6 +171,7 @@ jobs:
           TRANSLATE_API_BASE: ${{ vars.TRANSLATE_API_BASE }}
           TRANSLATE_API_KEY: ${{ secrets.TRANSLATE_API_KEY }}
           TRANSLATE_MODEL: ${{ vars.TRANSLATE_MODEL }}
+          TRANSLATE_REASONING_EFFORT: ${{ vars.TRANSLATE_REASONING_EFFORT }}
         run: |
           set +e
           bun scripts/sync-upstream.ts \

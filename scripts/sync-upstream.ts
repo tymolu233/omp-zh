@@ -38,6 +38,8 @@ export interface TranslationBackendConfig {
 	batchSize: number;
 	/** 单次请求 max_tokens 上限（Groq 按 max_tokens 预扣 OTPM，需严格控制）。 */
 	maxTokens: number;
+	/** 可选推理档位（如 Cloudflare Workers AI 的 qwen3.8-27b 默认 xhigh，自动降为 low 以节省每日 Neurons）。 */
+	reasoningEffort?: string;
 	/** 未显式指定模型时，按优先级尝试的候选模型列表（主要供 Gemini 自动降级）。 */
 	candidateModels?: string[];
 	explicitModel: boolean;
@@ -244,9 +246,11 @@ export function parseRetryDelayMs(retryAfterHeader: string | null, errBody: stri
 	return fallbackMs;
 }
 
-/** 识别 429 错误是否属于每日额度耗尽（RPD / TPD），日限额耗尽时应立即中止并保留已完成进度。 */
+/** 识别 429 错误是否属于每日额度耗尽（RPD / TPD / Cloudflare 每日 Neurons），日限额耗尽时应立即中止并保留已完成进度。 */
 export function isDailyQuotaError(errBody: string): boolean {
-	return /\b(RPD|TPD)\b|per day/i.test(errBody);
+	return /\b(RPD|TPD)\b|per day|daily\s+(?:free\s+)?(?:limit|quota|allocation)|free\s+allocation.*neurons|neurons.*(?:limit|quota|exceeded)/i.test(
+		errBody,
+	);
 }
 
 /** 估算单条翻译在短键 JSON 输出中大约占用的输出 token 数。 */
@@ -283,18 +287,29 @@ export function packTranslationBatches(
 export function resolveTranslationBackend(env: Record<string, string | undefined> = process.env): TranslationBackendConfig {
 	const envBatch = Number(env.TRANSLATE_BATCH_SIZE ?? env.INDEX_TRANSLATE_BATCH_SIZE ?? "");
 	const envMaxTokens = Number(env.TRANSLATE_MAX_TOKENS ?? "");
+	const envReasoningEffort = env.TRANSLATE_REASONING_EFFORT?.trim() || undefined;
 	const customBase = env.TRANSLATE_API_BASE?.trim();
 	const customKey = env.TRANSLATE_API_KEY?.trim();
 	const customModel = env.TRANSLATE_MODEL?.trim();
 	if (customBase) {
 		const isGroq = /(^|\/\/|\.)api\.groq\.com(\/|$)/i.test(customBase);
+		const isCloudflare =
+			/(^|\/\/|\.)api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1(\/|$)/i.test(customBase) ||
+			/(^|\/\/|\.)gateway\.ai\.cloudflare\.com\//i.test(customBase);
+		const model = customModel || "gpt-4o-mini";
+		let reasoningEffort = envReasoningEffort;
+		if (!reasoningEffort && isCloudflare) {
+			if (/qwen3\.8-27b/i.test(model)) reasoningEffort = "low";
+			else if (/deepseek-v4(?:\.1)?-flash/i.test(model)) reasoningEffort = "none";
+		}
 		return {
 			provider: "openai-compat",
 			apiBase: customBase,
 			apiKey: customKey || undefined,
-			model: customModel || "gpt-4o-mini",
+			model,
 			batchSize: Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : isGroq ? 30 : DEFAULT_BATCH_SIZE,
 			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : isGroq ? 950 : 8192,
+			...(reasoningEffort ? { reasoningEffort } : {}),
 			explicitModel: Boolean(customModel),
 		};
 	}
@@ -431,7 +446,15 @@ class HttpApiError extends Error {
 /** 调用单次 OpenAI 兼容 Chat Completions 接口（带指数退避与 429 Retry-After 重试；识别日限额立即中止）。 */
 async function callChatCompletionOnce(
 	prompt: string,
-	options: { provider: TranslationProvider; apiBase: string; apiKey?: string; model: string; maxTokens: number; maxRetries?: number },
+	options: {
+		provider: TranslationProvider;
+		apiBase: string;
+		apiKey?: string;
+		model: string;
+		maxTokens: number;
+		reasoningEffort?: string;
+		maxRetries?: number;
+	},
 ): Promise<string> {
 	const url = `${options.apiBase.replace(/\/+$/, "")}/chat/completions`;
 	const maxRetries = options.maxRetries ?? 6;
@@ -448,6 +471,9 @@ async function callChatCompletionOnce(
 		max_tokens: options.maxTokens,
 		stream: false,
 	};
+	if (options.reasoningEffort) {
+		payload.reasoning_effort = options.reasoningEffort;
+	}
 	if (options.provider === "index-translate") {
 		payload.chat_template_kwargs = { enable_thinking: false };
 	} else {
@@ -472,7 +498,13 @@ async function callChatCompletionOnce(
 			}
 			const json = (await res.json()) as {
 				choices?: Array<{ message?: { content?: string | null } }>;
+				usage?: { prompt_tokens?: number; completion_tokens?: number; neurons?: number };
 			};
+			if (typeof json.usage?.neurons === "number") {
+				console.log(
+					`  [Workers AI usage] prompt=${json.usage.prompt_tokens ?? "?"}, completion=${json.usage.completion_tokens ?? "?"}, neurons=${json.usage.neurons.toFixed(1)}`,
+				);
+			}
 			const content = json.choices?.[0]?.message?.content;
 			if (typeof content !== "string" || !content.trim()) {
 				throw new Error("API 返回空内容");
@@ -508,6 +540,7 @@ async function callTranslationApi(prompt: string, config: TranslationBackendConf
 				apiKey: config.apiKey,
 				model,
 				maxTokens: config.maxTokens,
+				reasoningEffort: config.reasoningEffort,
 			});
 			// 记录最终实际跑通的模型，后续批次直接使用
 			config.model = model;
@@ -978,7 +1011,7 @@ async function runApiSmokeCheck(): Promise<void> {
 	const glossary = existsSync(glossaryPath) ? parseGlossaryMarkdown(readFileSync(glossaryPath, "utf8")) : [];
 	const config = await discoverGeminiModels(resolveTranslationBackend());
 	console.log(
-		`API 连通性检测：provider=${config.provider}, model=${config.model}, base=${config.apiBase}, batchSize=${config.batchSize}, maxTokens=${config.maxTokens}`,
+		`API 连通性检测：provider=${config.provider}, model=${config.model}, base=${config.apiBase}, batchSize=${config.batchSize}, maxTokens=${config.maxTokens}${config.reasoningEffort ? `, reasoningEffort=${config.reasoningEffort}` : ""}`,
 	);
 	if (config.candidateModels && config.candidateModels.length > 1) {
 		console.log(`候选模型顺序：${config.candidateModels.slice(0, 6).join(", ")}`);

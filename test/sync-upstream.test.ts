@@ -161,11 +161,38 @@ describe("sync-upstream 工具函数", () => {
 		expect(groq.provider).toBe("openai-compat");
 		expect(groq.batchSize).toBe(30);
 		expect(groq.maxTokens).toBe(950);
+		expect(groq.reasoningEffort).toBeUndefined();
+
+		const cfQwen = resolveTranslationBackend({
+			TRANSLATE_API_BASE: "https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1",
+			TRANSLATE_API_KEY: "cf-key",
+			TRANSLATE_MODEL: "@cf/qwen/qwen3.8-27b",
+		});
+		expect(cfQwen.provider).toBe("openai-compat");
+		expect(cfQwen.batchSize).toBe(20);
+		expect(cfQwen.maxTokens).toBe(8192);
+		expect(cfQwen.reasoningEffort).toBe("low");
+
+		const cfDeepSeek = resolveTranslationBackend({
+			TRANSLATE_API_BASE: "https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1",
+			TRANSLATE_API_KEY: "cf-key",
+			TRANSLATE_MODEL: "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
+		});
+		expect(cfDeepSeek.reasoningEffort).toBe("none");
+
+		const cfOverride = resolveTranslationBackend({
+			TRANSLATE_API_BASE: "https://api.cloudflare.com/client/v4/accounts/abc123/ai/v1",
+			TRANSLATE_API_KEY: "cf-key",
+			TRANSLATE_MODEL: "@cf/qwen/qwen3.8-27b",
+			TRANSLATE_REASONING_EFFORT: "medium",
+		});
+		expect(cfOverride.reasoningEffort).toBe("medium");
 
 		expect(parseRetryDelayMs("12", "", 3000)).toBe(12_500);
 		expect(parseRetryDelayMs(null, "Please try again in 4.2s.", 3000)).toBe(4700);
 		expect(parseRetryDelayMs(null, "no hint", 3000)).toBe(3000);
 		expect(isDailyQuotaError("Limit 100 on requests per day (RPD)")).toBe(true);
+		expect(isDailyQuotaError("Daily free allocation of 10,000 neurons exceeded")).toBe(true);
 		expect(isDailyQuotaError("Limit 1000 on output tokens per minute (OTPM)")).toBe(false);
 
 		const batches = packTranslationBatches(
