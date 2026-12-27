@@ -488,10 +488,10 @@
 	},
 	"images.questionRouting": {
 		"active": {
-			"description": "从不将图像发送到其他模型或提供方。"
+			"description": "从不将图像或录制发送到其他模型或提供方。"
 		},
 		"auto": {
-			"description": "视觉角色、默认角色、当前模型，然后任意视觉模型。"
+			"description": "图像：任意可用的视觉模型。录制：仅限当前模型或您配置的模型。"
 		}
 	},
 	"images.urls.backends": {
@@ -1132,7 +1132,7 @@
 	},
 	"retry.fallbackRevertPolicy": {
 		"cooldown-expiry": {
-			"description": "抑制窗口结束后返回主模型"
+			"description": "抑制窗口结束后返回主模型，或用量回退后其用量恢复时"
 		},
 		"never": {
 			"description": "保持在回退模型上，直到手动更改"

@@ -1,10 +1,10 @@
 {
-	"ompVersion": "19.8.14",
-	"generatedAt": "2026-12-24T09:01:20.279Z",
+	"ompVersion": "19.8.15",
+	"generatedAt": "2026-12-27T16:30:46.886Z",
 	"source": "ci-probe",
 	"stats": {
-		"settings": 727,
-		"settingsWithUi": 548,
+		"settings": 728,
+		"settingsWithUi": 549,
 		"optionsTotal": 904,
 		"commands": 97,
 		"subcommands": 168
@@ -2293,7 +2293,7 @@
 				{
 					"value": "cooldown-expiry",
 					"label": "Cooldown expiry",
-					"description": "Return to the primary model after its suppression window ends"
+					"description": "Return to the primary model after its suppression window ends, or once its usage recovers after a usage fallback"
 				},
 				{
 					"value": "never",
@@ -5334,6 +5334,15 @@
 			"options": null
 		},
 		{
+			"id": "btw.ternActions",
+			"tab": "interaction",
+			"group": "Input",
+			"label": "/btw and Aside Tern Actions",
+			"description": "In Tern, let /btw and aside answers open new blocks, tabs, sessions and files when you ask. They never launch a command in them, or type into, move or close blocks",
+			"warning": null,
+			"options": null
+		},
+		{
 			"id": "steeringTarget",
 			"tab": "interaction",
 			"group": "Input",
@@ -8142,7 +8151,7 @@
 			"tab": "tools",
 			"group": "Execution",
 			"label": "Image Question Timeout",
-			"description": "Per-request timeout for the vision-model call behind read's ?q= image questions, in milliseconds. A stalled provider fails fast with a timeout error instead of blocking until manual abort. Set to 0 to disable the timeout.",
+			"description": "Per-request timeout for the model call behind read's ?q= image questions and :transcript, in milliseconds. A stalled provider fails fast with a timeout error instead of blocking until manual abort. Set to 0 to disable the timeout.",
 			"warning": null,
 			"options": [
 				{
@@ -8177,18 +8186,18 @@
 			"tab": "tools",
 			"group": "Execution",
 			"label": "Image Question Routing",
-			"description": "Which model answers read's ?q= image questions. Auto tries the vision role, the default role and the active model, then any available vision model, possibly on another provider. Active only uses the active model and fails if it cannot read images.",
+			"description": "Which model answers read's ?q= image questions and writes its :transcript of a recording. Auto sends images to the vision role, the default role, the active model, then any available vision model, possibly on another provider; recordings go to the active model, else only to a model you set for the vision or default role. Active only uses the active model and fails if it cannot.",
 			"warning": null,
 			"options": [
 				{
 					"value": "auto",
 					"label": "Auto",
-					"description": "Vision role, default role, active model, then any vision model."
+					"description": "Images: any available vision model. Recordings: only the active model or one you configured."
 				},
 				{
 					"value": "active",
 					"label": "Active Model Only",
-					"description": "Never send images to another model or provider."
+					"description": "Never send images or recordings to another model or provider."
 				}
 			]
 		},
@@ -11487,7 +11496,7 @@
 		},
 		{
 			"name": "extended-context",
-			"description": "Toggle extended context windows",
+			"description": "Toggle extended context windows for this session",
 			"aliases": [],
 			"dynamicDescription": true,
 			"subcommands": [
@@ -12212,7 +12221,7 @@
 		},
 		{
 			"name": "reload",
-			"description": "Reload everything that reaches the context (prompt files, rules, skills, agents, commands, MCP) and apply it now; breaks the prompt cache once",
+			"description": "Reload extensions and everything that reaches the context (prompt files, rules, skills, agents, commands, MCP) and apply it now; may break the prompt cache once",
 			"aliases": [
 				"refresh"
 			],
@@ -12224,7 +12233,7 @@
 				},
 				{
 					"name": "keep",
-					"description": "Reload without breaking the prompt cache; changes apply at the next prompt refresh"
+					"description": "Reload without breaking the prompt cache; tools update now where possible, the rest at the next prompt refresh"
 				}
 			]
 		},
