@@ -9,18 +9,20 @@
 需要 `omp >= 19.8.9`：
 
 ```bash
+# 添加插件目录（一次性）
+omp plugin marketplace add xiyingruyi/omp-zh
+
 # 安装
-omp plugin install github:xiyingruyi/omp-zh
+omp plugin install omp-zh@xiyingruyi
 
-# 更新到最新提交（github: 插件不在 omp update --plugins / marketplace 范围内）
-omp plugin upgrade omp-zh
-
-# 强制覆盖重装（upgrade 未拉到新提交时使用）
-omp plugin install github:xiyingruyi/omp-zh --force
+# 更新（也可在 TUI 的 /marketplace 里点击升级，或开启 marketplace.autoUpdate）
+omp plugin upgrade omp-zh@xiyingruyi
 
 # 卸载
-omp plugin uninstall omp-zh
+omp plugin uninstall omp-zh@xiyingruyi
 ```
+
+插件目录定义在仓库的 `.omp-plugin/marketplace.json`；版本号取自 `package.json`，自动同步工作流会在每次提交时递增 patch 版本，供 marketplace 的 semver 升级检测识别。
 
 安装或更新后重开 `omp` 标签页即可生效。环境变量 `OMP_ZH=0/1` 可临时开关；状态保存在 `~/.omp/agent/omp-zh.json`（不改动 `config.yml`）。
 
