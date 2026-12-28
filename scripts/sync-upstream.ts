@@ -156,7 +156,6 @@ export function findLatestSnapshot(dir: string): { path: string; version: string
 	return best ? { path: best.path, version: best.version } : undefined;
 }
 
-/** 从 docs/glossary.md 表格解析 `[英文, 中文]` 术语对。 */
 /** 解析 `major.minor.patch` 版本号，非法时抛错。 */
 export function parseSemver(version: string): [number, number, number] {
 	const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
@@ -213,6 +212,7 @@ function readBaselinePackageVersion(): string | undefined {
 	}
 }
 
+/** 从 docs/glossary.md 表格解析 `[英文, 中文]` 术语对。 */
 export function parseGlossaryMarkdown(markdown: string): Array<[string, string]> {
 	const pairs: Array<[string, string]> = [];
 	const seen = new Set<string>();

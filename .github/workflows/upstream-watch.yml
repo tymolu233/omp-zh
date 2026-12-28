@@ -233,9 +233,6 @@ jobs:
             MSG="chore: 自动适配 omp ${UPSTREAM_VER}（文案无变更，同步快照与构建产物）"
           fi
 
-          # marketplace 升级检测按 semver 比较，自动同步提交必须递增版本号
-          bun -e 'const f = "package.json"; const p = JSON.parse(await Bun.file(f).text()); const [a, b, c] = p.version.split(".").map(Number); p.version = `${a}.${b}.${c + 1}`; await Bun.write(f, JSON.stringify(p, null, 2) + "\n")'
-
           git add -A
           git commit -m "$MSG"
           git push origin HEAD:main
