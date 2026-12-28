@@ -243,7 +243,7 @@ jobs:
 
           # 自动关闭对应的上游更新提醒 Issue（以及更早版本的提醒）
           for NUM in $(gh issue list --state open --search "上游更新提醒：omp in:title" --json number --jq '.[].number'); do
-            gh issue close "$NUM" --comment "已由 GitHub Actions 自动完成 omp **${UPSTREAM_VER}** 适配（提交 \`${SHA}\`，通过 100% 词表覆盖率校验与全部单元测试）。本机执行 \`omp plugin upgrade omp-zh@xiyingruyi\`（或在 \`/marketplace\` 里点击升级）即可更新。"
+            gh issue close "$NUM" --comment "已由 GitHub Actions 自动完成 omp **${UPSTREAM_VER}** 适配（提交 \`${SHA}\`，通过 100% 词表覆盖率校验与全部单元测试）。本机依次执行 \`omp plugin marketplace update xiyingruyi\` 与 \`omp plugin upgrade omp-zh@xiyingruyi\` 即可更新（TUI 中先 \`/marketplace update\` 再 \`/marketplace upgrade omp-zh@xiyingruyi\`）。"
           done
 
       - name: Open review PR & issue if gaps or errors remain

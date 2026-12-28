@@ -157,6 +157,62 @@ export function findLatestSnapshot(dir: string): { path: string; version: string
 }
 
 /** 从 docs/glossary.md 表格解析 `[英文, 中文]` 术语对。 */
+/** 解析 `major.minor.patch` 版本号，非法时抛错。 */
+export function parseSemver(version: string): [number, number, number] {
+	const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(version.trim());
+	if (!m) throw new Error(`无效的 semver 版本号：${version}`);
+	return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
+function compareSemver(a: string, b: string): number {
+	const pa = parseSemver(a);
+	const pb = parseSemver(b);
+	for (let i = 0; i < 3; i++) {
+		if (pa[i] !== pb[i]) return pa[i] - pb[i];
+	}
+	return 0;
+}
+
+/** 将 `major.minor.patch` 的 patch 位加一。 */
+export function bumpPatchVersion(version: string): string {
+	const [major, minor, patch] = parseSemver(version);
+	return `${major}.${minor}.${patch + 1}`;
+}
+
+/**
+ * 计算同步后的插件版本号（供 marketplace semver 升级检测识别）：
+ * - 同一上游版本重复同步不递增（幂等）；
+ * - 当前版本已高于基线（origin/main）时不再重复递增（覆盖 PR 分支与重复运行场景）；
+ * - 否则在 max(当前, 基线) 上递增 patch。
+ */
+export function resolveNextPluginVersion(opts: {
+	currentVersion: string;
+	baselineVersion?: string;
+	previousOmpVersion: string;
+	targetOmpVersion: string;
+}): string {
+	const { currentVersion, baselineVersion, previousOmpVersion, targetOmpVersion } = opts;
+	parseSemver(currentVersion);
+	if (targetOmpVersion === previousOmpVersion) return currentVersion;
+	if (baselineVersion) {
+		parseSemver(baselineVersion);
+		if (compareSemver(currentVersion, baselineVersion) > 0) return currentVersion;
+		return bumpPatchVersion(compareSemver(baselineVersion, currentVersion) > 0 ? baselineVersion : currentVersion);
+	}
+	return bumpPatchVersion(currentVersion);
+}
+
+function readBaselinePackageVersion(): string | undefined {
+	try {
+		const result = Bun.spawnSync(["git", "-C", PACKAGE_ROOT, "show", "origin/main:package.json"], { stderr: "ignore" });
+		if (result.exitCode !== 0) return undefined;
+		const pkg = JSON.parse(result.stdout.toString()) as { version?: unknown };
+		return typeof pkg.version === "string" ? pkg.version : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 export function parseGlossaryMarkdown(markdown: string): Array<[string, string]> {
 	const pairs: Array<[string, string]> = [];
 	const seen = new Set<string>();
@@ -928,7 +984,7 @@ function applyTranslationsToCatalog(items: TranslationItem[], translated: Map<st
 }
 
 /** 同步更新 src/i18n/catalog.ts、package.json、README.md 中的宿主版本号与覆盖统计。 */
-function updateVersionMetadata(targetVersion: string, snapshot: SnapshotData): void {
+function updateVersionMetadata(targetVersion: string, snapshot: SnapshotData, previousOmpVersion: string): void {
 	// 1. src/i18n/catalog.ts
 	const catalogTsPath = join(PACKAGE_ROOT, "src/i18n/catalog.ts");
 	const catalogTs = readFileSync(catalogTsPath, "utf8");
@@ -941,10 +997,27 @@ function updateVersionMetadata(targetVersion: string, snapshot: SnapshotData): v
 	// 2. package.json
 	const pkgPath = join(PACKAGE_ROOT, "package.json");
 	const pkg = readJson<Record<string, unknown>>(pkgPath, {});
+	let pkgChanged = false;
 	if (typeof pkg.description === "string") {
-		pkg.description = pkg.description.replace(/oh-my-pi \d+\.\d+\.\d+/, `oh-my-pi ${targetVersion}`);
-		writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
+		const description = pkg.description.replace(/oh-my-pi \d+\.\d+\.\d+/, `oh-my-pi ${targetVersion}`);
+		if (description !== pkg.description) {
+			pkg.description = description;
+			pkgChanged = true;
+		}
 	}
+	if (typeof pkg.version === "string") {
+		const nextVersion = resolveNextPluginVersion({
+			currentVersion: pkg.version,
+			baselineVersion: readBaselinePackageVersion(),
+			previousOmpVersion,
+			targetOmpVersion: targetVersion,
+		});
+		if (nextVersion !== pkg.version) {
+			pkg.version = nextVersion;
+			pkgChanged = true;
+		}
+	}
+	if (pkgChanged) writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`, "utf8");
 
 	// 3. README.md
 	const readmePath = join(PACKAGE_ROOT, "README.md");
@@ -1210,7 +1283,7 @@ async function main() {
 		if (prevEntry && prevEntry.version !== targetVersion && existsSync(prevEntry.path)) {
 			unlinkSync(prevEntry.path);
 		}
-		updateVersionMetadata(targetVersion, nextSnapshot);
+		updateVersionMetadata(targetVersion, nextSnapshot, previousVersion);
 		console.log(`已写入 ${nextSnapshotPath} 并更新版本元数据`);
 	}
 

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
 	buildIndexTranslatePrompt,
 	buildTranslationPrompt,
+	bumpPatchVersion,
 	collectPendingTranslations,
 	GEMINI_OPENAI_BASE,
 	isDailyQuotaError,
@@ -13,6 +14,7 @@ import {
 	parseJsonTranslationResponse,
 	parseRetryDelayMs,
 	rankGeminiFlashModels,
+	resolveNextPluginVersion,
 	resolveTranslationBackend,
 	selectGlossaryForBatch,
 	type SnapshotData,
@@ -223,6 +225,50 @@ describe("sync-upstream 工具函数", () => {
 			"gemini-3-flash-preview",
 			"gemini-2.5-flash-lite",
 		]);
+	});
+
+	test("插件版本号递增：新上游版本 +1，同版本及已高于基线时保持幂等", () => {
+		expect(bumpPatchVersion("0.2.0")).toBe("0.2.1");
+		expect(() => bumpPatchVersion("0.2")).toThrow("无效的 semver 版本号");
+		expect(
+			resolveNextPluginVersion({
+				currentVersion: "0.2.0",
+				baselineVersion: "0.2.0",
+				previousOmpVersion: "19.8.15",
+				targetOmpVersion: "19.8.16",
+			}),
+		).toBe("0.2.1");
+		expect(
+			resolveNextPluginVersion({
+				currentVersion: "0.2.1",
+				baselineVersion: "0.2.0",
+				previousOmpVersion: "19.8.15",
+				targetOmpVersion: "19.8.16",
+			}),
+		).toBe("0.2.1");
+		expect(
+			resolveNextPluginVersion({
+				currentVersion: "0.2.1",
+				baselineVersion: "0.2.0",
+				previousOmpVersion: "19.8.16",
+				targetOmpVersion: "19.8.16",
+			}),
+		).toBe("0.2.1");
+		expect(
+			resolveNextPluginVersion({
+				currentVersion: "0.2.1",
+				baselineVersion: "0.2.5",
+				previousOmpVersion: "19.8.15",
+				targetOmpVersion: "19.8.16",
+			}),
+		).toBe("0.2.6");
+		expect(
+			resolveNextPluginVersion({
+				currentVersion: "0.2.0",
+				previousOmpVersion: "19.8.15",
+				targetOmpVersion: "19.8.16",
+			}),
+		).toBe("0.2.1");
 	});
 
 	test("原文微调项在 prompt 中附带旧版英文与旧译文参考", () => {

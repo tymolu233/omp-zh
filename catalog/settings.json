@@ -189,7 +189,7 @@
 	},
 	"btw.ternActions": {
 		"label": "/btw 与旁注 Tern 操作",
-		"description": "在 Tern 中，当你请求时，/btw 和旁注的回答会打开新的块、标签页、会话和文件。它们绝不会在其中启动命令，或向其中输入、移动或关闭块"
+		"description": "在 Tern 中，允许 /btw 和旁注的回答在你请求时打开新的块、标签页、会话和文件。它们绝不会在其中启动命令，或向其中输入、移动或关闭块"
 	},
 	"checkpoint.enabled": {
 		"label": "检查点/回退",

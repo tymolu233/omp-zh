@@ -15,14 +15,19 @@ omp plugin marketplace add xiyingruyi/omp-zh
 # 安装
 omp plugin install omp-zh@xiyingruyi
 
-# 更新（也可在 TUI 的 /marketplace 里点击升级，或开启 marketplace.autoUpdate）
+# 更新：先刷新本机缓存的插件目录与仓库克隆，再升级（缺 `update` 这一步只会重装旧缓存）
+omp plugin marketplace update xiyingruyi
 omp plugin upgrade omp-zh@xiyingruyi
 
 # 卸载
 omp plugin uninstall omp-zh@xiyingruyi
 ```
 
-插件目录定义在仓库的 `.omp-plugin/marketplace.json`；版本号取自 `package.json`，自动同步工作流会在每次提交时递增 patch 版本，供 marketplace 的 semver 升级检测识别。
+TUI 内等价路径：先执行 `/marketplace update`（或 `/marketplace update xiyingruyi`），再执行 `/marketplace upgrade omp-zh@xiyingruyi`；或打开 `/marketplace` 选中已安装的 `omp-zh` 重装（同样只读本机缓存，不会刷新远程仓库）。
+
+全自动更新：在设置里把 `marketplace.autoUpdate` 设为 `auto`（默认 `notify` 仅提示）。启动时只自动刷新超过 24 小时未更新的目录缓存，检查到版本号递增即自动安装，下次启动生效。
+
+插件目录定义在仓库的 `.omp-plugin/marketplace.json`；版本号取自 `package.json`，`scripts/sync-upstream.ts` 每次适配新上游版本时递增 patch 版本，供 marketplace 的 semver 升级检测识别。
 
 安装或更新后重开 `omp` 标签页即可生效。环境变量 `OMP_ZH=0/1` 可临时开关；状态保存在 `~/.omp/agent/omp-zh.json`（不改动 `config.yml`）。
 
