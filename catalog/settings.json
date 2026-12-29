@@ -327,6 +327,10 @@
 		"label": "远程压缩 V2",
 		"description": "对兼容的远程压缩模型使用 Responses 流式压缩"
 	},
+	"compaction.snapcompactReminder": {
+		"label": "Snapcompact 恢复提醒",
+		"description": "Snapcompact 完成后，提醒模型可以 grep 并读取 history://current/archive 中较早的工具调用与输出"
+	},
 	"compaction.spotlightTargetTokens": {
 		"label": "Spotlight 目标 token 数",
 		"description": "Spotlight 上下文压缩与渐进式裁剪的目标 token 预算"
@@ -1663,7 +1667,7 @@
 	},
 	"task.capEffortAtParent": {
 		"label": "以父级为上限限制 Subagent 推理强度",
-		"description": "防止 Subagent 的思考强度超过派生它的会话：父级的思考等级会限制子级自身的等级、`effort` 提示以及后续的推理强度变更，恢复后同样生效；父级思考等级为 `off` 时，其派生的 Subagent 也会关闭思考。禁用后，每个 Subagent 可按自身配置的等级思考。用户的 `^model:level` 标签永远不会受此上限限制。"
+		"description": "防止 Subagent 的思考强度超过派生它的会话：父级的思考等级会限制子级自身的等级、`effort` 提示以及后续由 Agent 发起的推理强度变更，恢复后同样生效；父级思考等级为 `off` 时，其派生的 Subagent 也会关闭思考。禁用后，每个 Subagent 可按自身配置的等级思考。显式的用户推理强度变更（包括 `^model:level` 标签）永远不会受此上限限制，且在恢复后仍然生效。"
 	},
 	"task.completionProbe": {
 		"label": "Subagent 完成度探测",
@@ -1707,7 +1711,7 @@
 	},
 	"task.maxEffort": {
 		"label": "单次派生最大推理强度",
-		"description": "允许 task 工具通过单次派生的推理强度提示或单次调用模型使用的最大推理强度。显式的 `:level` 会被限制为不超过此上限的最高受支持推理强度；省略 `:level` 时，会继承 Agent 的思考等级，并受此上限封顶；冷启动恢复会重新应用该上限。未设置时，`:inherit` 和 `:off` 保持原有含义。单次调用使用的模型必须支持不超过此上限的推理强度；即使是 `max` 也不能启用持久模式。"
+		"description": "允许 task 工具通过单次派生的推理强度提示或单次调用模型使用的最大推理强度。显式的 `:level` 会先通过模型的推理强度别名进行映射，再被限制为不超过此上限的最高受支持推理强度；省略 `:level` 时，会继承 Agent 的思考等级，并受此上限封顶；冷启动恢复会重新应用该上限。未设置时，`:inherit` 和 `:off` 保持原有含义。单次调用使用的模型必须支持不超过此上限的推理强度；即使是 `max` 也不能启用持久模式。"
 	},
 	"task.maxIdleAgents": {
 		"label": "空闲 Agent 上限",
@@ -1787,7 +1791,7 @@
 	},
 	"terminal.programStatus": {
 		"label": "程序状态（OSC 7501）",
-		"description": "通过 OSC 7501 上报 Agent 是正在工作、正在等待你、已完成还是已失败，以供终端标签页指示器和 Agent 收件箱使用"
+		"description": "通过 OSC 7501 上报 Agent 是正在工作（以及正在做什么）、正在等待你、已完成还是已失败，以及哪些后台任务正在运行，以供终端标签页指示器和 Agent 收件箱使用"
 	},
 	"terminal.showImages": {
 		"label": "显示内联图片",
@@ -2119,7 +2123,7 @@
 	},
 	"tui.titleState": {
 		"label": "终端标题运行状态",
-		"description": "在终端标题的分隔符中显示 Agent 运行状态——工作时显示动画旋转指示符（WSL 和 VS Code 下为静态“:”），轮到您时显示“>”，Agent 等待您时显示“!”"
+		"description": "在终端标题的分隔符中显示 Agent 运行状态——工作时显示动画旋转指示符（WSL 和 VS Code 下为静态“:”），轮到您时显示“>”，Agent 等待您时显示“!”。在自身通过 OSC 7501 显示运行状态的终端中省略此项"
 	},
 	"tui.vimMode": {
 		"label": "Vim 编辑模式",

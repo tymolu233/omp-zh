@@ -1,11 +1,11 @@
 {
-	"ompVersion": "19.8.15",
-	"generatedAt": "2026-12-27T16:30:46.886Z",
+	"ompVersion": "19.8.16",
+	"generatedAt": "2026-12-29T05:15:43.987Z",
 	"source": "ci-probe",
 	"stats": {
-		"settings": 728,
-		"settingsWithUi": 549,
-		"optionsTotal": 904,
+		"settings": 729,
+		"settingsWithUi": 550,
+		"optionsTotal": 905,
 		"commands": 97,
 		"subcommands": 168
 	},
@@ -625,7 +625,7 @@
 			"tab": "tasks",
 			"group": "Subagents",
 			"label": "Maximum Per-Spawn Effort",
-			"description": "Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; even `max` excludes persistent mode.",
+			"description": "Maximum reasoning effort allowed for the task tool's per-spawn effort hint or a per-call model. An explicit `:level` is mapped through the model's effort aliases and clamped to the highest supported effort at or below this ceiling, and an omitted `:level` inherits the agent's thinking level capped at this value; cold revival re-applies the cap. Unset, `:inherit` and `:off` keep their existing meaning. A per-call model must support an effort at or below this ceiling; even `max` excludes persistent mode.",
 			"warning": null,
 			"options": [
 				{
@@ -665,7 +665,7 @@
 			"tab": "tasks",
 			"group": "Subagents",
 			"label": "Cap Subagent Effort at Parent",
-			"description": "Keep subagents from thinking harder than the session that spawned them: the parent's thinking level caps the child's own level, `effort` hints and later effort changes, also after a revive, and a parent thinking `off` spawns its subagents with thinking off. Disable to let each subagent think at its own configured level. A user's `^model:level` tag is never capped.",
+			"description": "Keep subagents from thinking harder than the session that spawned them: the parent's thinking level caps the child's own level, `effort` hints and later agent-originated effort changes, also after a revive, and a parent thinking `off` spawns its subagents with thinking off. Disable to let each subagent think at its own configured level. Explicit user effort changes (including a `^model:level` tag) are never capped and survive a revive.",
 			"warning": null,
 			"options": null
 		},
@@ -1064,6 +1064,11 @@
 			"description": "Turn providers we paused back on: login, token refresh and stored credentials work again. Each pause names the account risk you accept. Project settings cannot set this",
 			"warning": null,
 			"options": [
+				{
+					"value": "inception",
+					"label": "Inception",
+					"description": "Inception shut down the Mercury API after 2026-12-28."
+				},
 				{
 					"value": "yolo-auto",
 					"label": "Yolo-Auto",
@@ -3602,6 +3607,15 @@
 			]
 		},
 		{
+			"id": "compaction.snapcompactReminder",
+			"tab": "context",
+			"group": "Compaction",
+			"label": "Snapcompact Recovery Reminder",
+			"description": "After SnapCompact, remind the model that it can grep and read earlier tool calls and output at history://current/archive",
+			"warning": null,
+			"options": null
+		},
+		{
 			"id": "compaction.remoteStreamingV2Enabled",
 			"tab": "context",
 			"group": "Compaction",
@@ -4721,7 +4735,7 @@
 			"tab": "appearance",
 			"group": "Display",
 			"label": "Program Status (OSC 7501)",
-			"description": "Report whether the agent is working, waiting on you, done, or failed over OSC 7501, for terminal tab indicators and agent inboxes",
+			"description": "Report over OSC 7501 whether the agent is working and on what, waiting on you, done, or failed, and which background jobs run, for terminal tab indicators and agent inboxes",
 			"warning": null,
 			"options": null
 		},
@@ -4832,7 +4846,7 @@
 			"tab": "appearance",
 			"group": "Display",
 			"label": "Terminal Title Run State",
-			"description": "Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' under WSL and VS Code), '>' when it's your turn, '!' when the agent is waiting on you",
+			"description": "Show the agent run state in the terminal title's separator — an animated spinner while working (a static ':' under WSL and VS Code), '>' when it's your turn, '!' when the agent is waiting on you. Left out in terminals that show the run state themselves over OSC 7501",
 			"warning": null,
 			"options": null
 		},
@@ -8925,6 +8939,142 @@
 			"options": null
 		},
 		{
+			"id": "binja.installDir",
+			"tab": "tools",
+			"group": "Binary Ninja",
+			"label": "Binary Ninja Install Dir",
+			"description": "Directory containing the Binary Ninja core library, or the macOS .app bundle; empty uses $BN_INSTALL_DIR, the lastrun file in the Binary Ninja user folder, then the default install locations",
+			"warning": null,
+			"options": null
+		},
+		{
+			"id": "binja.python",
+			"tab": "tools",
+			"group": "Binary Ninja",
+			"label": "Binary Ninja Python",
+			"description": "Python 3 interpreter that can load the Binary Ninja API from the install's python directory; empty auto-detects",
+			"warning": null,
+			"options": null
+		},
+		{
+			"id": "ida.python",
+			"tab": "tools",
+			"group": "IDA Pro",
+			"label": "IDA Python",
+			"description": "Python interpreter that can import ida_domain and idapro; empty auto-detects",
+			"warning": null,
+			"options": null
+		},
+		{
+			"id": "ida.installDir",
+			"tab": "tools",
+			"group": "IDA Pro",
+			"label": "IDA Install Dir",
+			"description": "Directory containing libidalib, exported as IDADIR; empty auto-detects ($IDADIR, ida-config.json, standard install paths)",
+			"warning": null,
+			"options": null
+		},
+		{
+			"id": "disassembler.backend",
+			"tab": "tools",
+			"group": "Available Tools",
+			"label": "Disassembler",
+			"description": "Backend for analysis selectors in read and eval's dsm namespace; bare executable reads show metadata only. Auto uses IDA Pro when installed, else Ghidra (downloaded on first analysis); Binary Ninja is used only when selected",
+			"warning": null,
+			"options": [
+				{
+					"value": "auto",
+					"label": "Auto",
+					"description": "IDA Pro when an install with idalib is found, otherwise Ghidra; never Binary Ninja"
+				},
+				{
+					"value": "ghidra",
+					"label": "Ghidra",
+					"description": "Ghidra via PyGhidra; provisions Ghidra 12.2, a JDK 25 and PyGhidra on first analysis when not installed"
+				},
+				{
+					"value": "ida",
+					"label": "IDA Pro",
+					"description": "IDA Pro via idalib; analysis disabled when no install is found"
+				},
+				{
+					"value": "binja",
+					"label": "Binary Ninja",
+					"description": "Binary Ninja via its headless Python API (needs a headless-capable licence); never chosen by Auto; analysis disabled when no install is found"
+				},
+				{
+					"value": "none",
+					"label": "None",
+					"description": "Executable metadata only; analysis disabled"
+				}
+			]
+		},
+		{
+			"id": "disassembler.maxOpen",
+			"tab": "tools",
+			"group": "Disassembler",
+			"label": "Max Open Databases",
+			"description": "Most databases open at once per project (each is a disasm unit in omp ps, labelled with its backend and binary); opening another evicts an unreferenced idle one. Close retained dsm handles when done",
+			"warning": null,
+			"options": [
+				{
+					"value": "2",
+					"label": "2",
+					"description": null
+				},
+				{
+					"value": "4",
+					"label": "4",
+					"description": null
+				},
+				{
+					"value": "8",
+					"label": "8",
+					"description": null
+				},
+				{
+					"value": "16",
+					"label": "16",
+					"description": null
+				}
+			]
+		},
+		{
+			"id": "disassembler.idleCloseSec",
+			"tab": "tools",
+			"group": "Disassembler",
+			"label": "Idle Close Timeout",
+			"description": "Save and close unreferenced databases idle longer than this many seconds (0 = never); retained dsm handles stay open. The exec namespace resets on reopen",
+			"warning": null,
+			"options": [
+				{
+					"value": "0",
+					"label": "Never",
+					"description": null
+				},
+				{
+					"value": "300",
+					"label": "5 minutes",
+					"description": null
+				},
+				{
+					"value": "900",
+					"label": "15 minutes",
+					"description": null
+				},
+				{
+					"value": "1800",
+					"label": "30 minutes",
+					"description": null
+				},
+				{
+					"value": "3600",
+					"label": "1 hour",
+					"description": null
+				}
+			]
+		},
+		{
 			"id": "hindsight.apiUrl",
 			"tab": "memory",
 			"group": "Hindsight",
@@ -9500,124 +9650,6 @@
 			]
 		},
 		{
-			"id": "disassembler.backend",
-			"tab": "tools",
-			"group": "Available Tools",
-			"label": "Disassembler",
-			"description": "Backend for analysis selectors in read and eval's dsm namespace; bare executable reads show metadata only. Auto uses IDA Pro when installed, else Ghidra (downloaded on first analysis); Binary Ninja is used only when selected",
-			"warning": null,
-			"options": [
-				{
-					"value": "auto",
-					"label": "Auto",
-					"description": "IDA Pro when an install with idalib is found, otherwise Ghidra; never Binary Ninja"
-				},
-				{
-					"value": "ghidra",
-					"label": "Ghidra",
-					"description": "Ghidra via PyGhidra; provisions Ghidra 12.2, a JDK 25 and PyGhidra on first analysis when not installed"
-				},
-				{
-					"value": "ida",
-					"label": "IDA Pro",
-					"description": "IDA Pro via idalib; analysis disabled when no install is found"
-				},
-				{
-					"value": "binja",
-					"label": "Binary Ninja",
-					"description": "Binary Ninja via its headless Python API (needs a headless-capable licence); never chosen by Auto; analysis disabled when no install is found"
-				},
-				{
-					"value": "none",
-					"label": "None",
-					"description": "Executable metadata only; analysis disabled"
-				}
-			]
-		},
-		{
-			"id": "disassembler.maxOpen",
-			"tab": "tools",
-			"group": "Disassembler",
-			"label": "Max Open Databases",
-			"description": "Most databases open at once per project (each is a disasm unit in omp ps, labelled with its backend and binary); opening another evicts an unreferenced idle one. Close retained dsm handles when done",
-			"warning": null,
-			"options": [
-				{
-					"value": "2",
-					"label": "2",
-					"description": null
-				},
-				{
-					"value": "4",
-					"label": "4",
-					"description": null
-				},
-				{
-					"value": "8",
-					"label": "8",
-					"description": null
-				},
-				{
-					"value": "16",
-					"label": "16",
-					"description": null
-				}
-			]
-		},
-		{
-			"id": "disassembler.idleCloseSec",
-			"tab": "tools",
-			"group": "Disassembler",
-			"label": "Idle Close Timeout",
-			"description": "Save and close unreferenced databases idle longer than this many seconds (0 = never); retained dsm handles stay open. The exec namespace resets on reopen",
-			"warning": null,
-			"options": [
-				{
-					"value": "0",
-					"label": "Never",
-					"description": null
-				},
-				{
-					"value": "300",
-					"label": "5 minutes",
-					"description": null
-				},
-				{
-					"value": "900",
-					"label": "15 minutes",
-					"description": null
-				},
-				{
-					"value": "1800",
-					"label": "30 minutes",
-					"description": null
-				},
-				{
-					"value": "3600",
-					"label": "1 hour",
-					"description": null
-				}
-			]
-		},
-		{
-			"id": "ida.python",
-			"tab": "tools",
-			"group": "IDA Pro",
-			"label": "IDA Python",
-			"description": "Python interpreter that can import ida_domain and idapro; empty auto-detects",
-			"warning": null,
-			"options": null
-		},
-		{
-			"id": "ida.installDir",
-			"tab": "tools",
-			"group": "IDA Pro",
-			"label": "IDA Install Dir",
-			"description": "Directory containing libidalib, exported as IDADIR; empty auto-detects ($IDADIR, ida-config.json, standard install paths)",
-			"warning": null,
-			"options": null
-		},
-		{
 			"id": "ghidra.installDir",
 			"tab": "tools",
 			"group": "Ghidra",
@@ -9632,24 +9664,6 @@
 			"group": "Ghidra",
 			"label": "Ghidra Python",
 			"description": "Python interpreter that can import pyghidra; empty uses a managed venv built from the install's bundled wheels",
-			"warning": null,
-			"options": null
-		},
-		{
-			"id": "binja.installDir",
-			"tab": "tools",
-			"group": "Binary Ninja",
-			"label": "Binary Ninja Install Dir",
-			"description": "Directory containing the Binary Ninja core library, or the macOS .app bundle; empty uses $BN_INSTALL_DIR, the lastrun file in the Binary Ninja user folder, then the default install locations",
-			"warning": null,
-			"options": null
-		},
-		{
-			"id": "binja.python",
-			"tab": "tools",
-			"group": "Binary Ninja",
-			"label": "Binary Ninja Python",
-			"description": "Python 3 interpreter that can load the Binary Ninja API from the install's python directory; empty auto-detects",
 			"warning": null,
 			"options": null
 		},
