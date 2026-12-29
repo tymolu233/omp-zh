@@ -144,8 +144,18 @@ jobs:
           else
             HIGHEST=$(printf "%s\n%s\n" "$LOCAL_VER" "$UPSTREAM_VER" | sort -V | tail -n 1)
             if [ "$HIGHEST" = "$UPSTREAM_VER" ]; then
-              echo "needs_update=true" >> "$GITHUB_OUTPUT"
-              echo "Upstream $UPSTREAM_VER is newer than local $LOCAL_VER"
+              PENDING_BRANCH="auto-sync/omp-${UPSTREAM_VER}"
+              PENDING_ISSUE=$(gh issue list --state open --search "上游更新提醒：omp ${UPSTREAM_VER} in:title" --json number --jq '.[0].number // empty' 2>/dev/null || true)
+              if git ls-remote --exit-code --heads origin "$PENDING_BRANCH" >/dev/null 2>&1; then
+                echo "needs_update=false" >> "$GITHUB_OUTPUT"
+                echo "Skip: pending review branch $PENDING_BRANCH already exists for upstream $UPSTREAM_VER (retry with workflow_dispatch force=true to force)"
+              elif [ -n "$PENDING_ISSUE" ]; then
+                echo "needs_update=false" >> "$GITHUB_OUTPUT"
+                echo "Skip: pending review issue #$PENDING_ISSUE already open for upstream $UPSTREAM_VER (retry with workflow_dispatch force=true to force)"
+              else
+                echo "needs_update=true" >> "$GITHUB_OUTPUT"
+                echo "Upstream $UPSTREAM_VER is newer than local $LOCAL_VER"
+              fi
             else
               echo "needs_update=false" >> "$GITHUB_OUTPUT"
               echo "Local $LOCAL_VER is ahead of upstream $UPSTREAM_VER"

@@ -17,7 +17,7 @@ function isNewer(a, b) {
 	return false;
 }
 
-async function ghFetch(path, token, init = {}) {
+async function ghFetch(path, token, init = {}, fetchImpl = fetch) {
 	const headers = {
 		Accept: "application/vnd.github+json",
 		"User-Agent": "omp-zh-cf-watcher/1.0",
@@ -25,10 +25,10 @@ async function ghFetch(path, token, init = {}) {
 		...(init.headers || {}),
 	};
 	if (token) headers.Authorization = `Bearer ${token}`;
-	return fetch(`https://api.github.com${path}`, { ...init, headers });
+	return fetchImpl(`https://api.github.com${path}`, { ...init, headers });
 }
 
-async function checkAndDispatch(env) {
+export async function checkAndDispatch(env, fetchImpl = fetch) {
 	const token = env.GH_TOKEN;
 
 	// 1. 若已有在途同步任务则跳过，避免重复触发
@@ -36,6 +36,8 @@ async function checkAndDispatch(env) {
 		const runsRes = await ghFetch(
 			`/repos/${TARGET_REPO}/actions/workflows/${WORKFLOW_FILE}/runs?per_page=1`,
 			token,
+			{},
+			fetchImpl,
 		);
 		if (runsRes.ok) {
 			const runs = await runsRes.json();
@@ -48,13 +50,13 @@ async function checkAndDispatch(env) {
 	}
 
 	// 2. 取上游最新 release 版本
-	const relRes = await ghFetch(`/repos/${UPSTREAM_REPO}/releases/latest`, token);
+	const relRes = await ghFetch(`/repos/${UPSTREAM_REPO}/releases/latest`, token, {}, fetchImpl);
 	if (!relRes.ok) throw new Error(`Upstream release fetch failed: ${relRes.status}`);
 	const rel = await relRes.json();
 	const upstreamVer = String(rel.tag_name || "").replace(/^v/, "");
 
 	// 3. 取本地仓库 scripts/ 下最新的 snapshot-x.y.z.json 版本
-	const dirRes = await ghFetch(`/repos/${TARGET_REPO}/contents/scripts`, token);
+	const dirRes = await ghFetch(`/repos/${TARGET_REPO}/contents/scripts`, token, {}, fetchImpl);
 	if (!dirRes.ok) throw new Error(`Target scripts fetch failed: ${dirRes.status}`);
 	const files = await dirRes.json();
 	let localVer = "0.0.0";
@@ -73,7 +75,22 @@ async function checkAndDispatch(env) {
 		return { status: "missing_token", localVer, upstreamVer };
 	}
 
-	// 4. 仅在发现新版本时触发 GitHub Actions workflow_dispatch
+	// 4. 已存在待人工复核分支时不再重复触发，避免每 15 分钟重跑刷翻译额度与 Issue
+	const branch = `auto-sync/omp-${upstreamVer}`;
+	try {
+		const branchRes = await ghFetch(`/repos/${TARGET_REPO}/git/ref/heads/${branch}`, token, {}, fetchImpl);
+		if (branchRes.status === 200) {
+			console.log(`Skip: pending review branch ${branch} already exists for omp ${upstreamVer}`);
+			return { status: "skipped_pending_review", localVer, upstreamVer, branch };
+		}
+		if (branchRes.status !== 404) {
+			console.warn(`Pending review branch check returned ${branchRes.status}; continuing dispatch`);
+		}
+	} catch (error) {
+		console.warn(`Pending review branch check failed: ${error instanceof Error ? error.message : String(error)}; continuing dispatch`);
+	}
+
+	// 5. 仅在发现新版本时触发 GitHub Actions workflow_dispatch
 	const dispRes = await ghFetch(
 		`/repos/${TARGET_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`,
 		token,
@@ -85,6 +102,7 @@ async function checkAndDispatch(env) {
 				inputs: { target_version: upstreamVer },
 			}),
 		},
+		fetchImpl,
 	);
 	if (!dispRes.ok) {
 		const body = await dispRes.text().catch(() => "");

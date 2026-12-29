@@ -2123,7 +2123,7 @@
 	},
 	"tui.titleState": {
 		"label": "终端标题运行状态",
-		"description": "在终端标题的分隔符中显示 Agent 运行状态——工作时显示动画旋转指示符（WSL 和 VS Code 下为静态“:”），轮到您时显示“>”，Agent 等待您时显示“!”。在自身通过 OSC 7501 显示运行状态的终端中省略此项"
+		"description": "在终端标题的分隔符中显示 Agent 运行状态——工作时显示动画旋转指示符（WSL 和 VS Code 下为静态“:”），轮到你时显示“>”，Agent 等待你时显示“!”。在已通过 OSC 7501 自行显示运行状态的终端中不显示"
 	},
 	"tui.vimMode": {
 		"label": "Vim 编辑模式",

@@ -52,7 +52,7 @@
 	},
 	"auth.unpausedProviders": {
 		"inception": {
-			"description": "Inception 已于 2026-12-28 之后关闭 Mercury API。"
+			"description": "Inception 已在 2026-12-28 之后关闭 Mercury API。"
 		},
 		"yolo-auto": {
 			"description": "Yolo-Auto 已于 2026-12-18 停止运行。"
