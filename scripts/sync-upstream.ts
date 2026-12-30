@@ -339,6 +339,49 @@ export function packTranslationBatches(
 	return batches;
 }
 
+function buildOpenAiCompatBackend(options: {
+	apiBase: string;
+	apiKey?: string;
+	model?: string;
+	batchSize?: number;
+	maxTokens?: number;
+	reasoningEffort?: string;
+}): TranslationBackendConfig {
+	const isGroq = /(^|\/\/|\.)api\.groq\.com(\/|$)/i.test(options.apiBase);
+	const isCloudflare =
+		/(^|\/\/|\.)api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1(\/|$)/i.test(options.apiBase) ||
+		/(^|\/\/|\.)gateway\.ai\.cloudflare\.com\//i.test(options.apiBase);
+	const model = options.model || "gpt-4o-mini";
+	let reasoningEffort = options.reasoningEffort;
+	if (!reasoningEffort && isCloudflare) {
+		if (/qwen3\.8-27b/i.test(model)) reasoningEffort = "low";
+		else if (/deepseek-v4(?:\.1)?-flash/i.test(model)) reasoningEffort = "none";
+	}
+	const defaultBatch = isGroq
+		? 30
+		: isCloudflare && (reasoningEffort === "medium" || reasoningEffort === "xhigh")
+			? 4
+			: DEFAULT_BATCH_SIZE;
+	return {
+		provider: "openai-compat",
+		apiBase: options.apiBase,
+		apiKey: options.apiKey || undefined,
+		model,
+		batchSize:
+			options.batchSize !== undefined && Number.isFinite(options.batchSize) && options.batchSize >= 1
+				? Math.floor(options.batchSize)
+				: defaultBatch,
+		maxTokens:
+			options.maxTokens !== undefined && Number.isFinite(options.maxTokens) && options.maxTokens >= 256
+				? Math.floor(options.maxTokens)
+				: isGroq
+					? 950
+					: 8192,
+		...(reasoningEffort ? { reasoningEffort } : {}),
+		explicitModel: Boolean(options.model),
+	};
+}
+
 /** 按环境变量解析翻译后端配置（自定义 OpenAI 兼容 > Gemini > Index-Translate 免费回退）。 */
 export function resolveTranslationBackend(env: Record<string, string | undefined> = process.env): TranslationBackendConfig {
 	const envBatch = Number(env.TRANSLATE_BATCH_SIZE ?? env.INDEX_TRANSLATE_BATCH_SIZE ?? "");
@@ -348,31 +391,14 @@ export function resolveTranslationBackend(env: Record<string, string | undefined
 	const customKey = env.TRANSLATE_API_KEY?.trim();
 	const customModel = env.TRANSLATE_MODEL?.trim();
 	if (customBase) {
-		const isGroq = /(^|\/\/|\.)api\.groq\.com(\/|$)/i.test(customBase);
-		const isCloudflare =
-			/(^|\/\/|\.)api\.cloudflare\.com\/client\/v4\/accounts\/[^/]+\/ai\/v1(\/|$)/i.test(customBase) ||
-			/(^|\/\/|\.)gateway\.ai\.cloudflare\.com\//i.test(customBase);
-		const model = customModel || "gpt-4o-mini";
-		let reasoningEffort = envReasoningEffort;
-		if (!reasoningEffort && isCloudflare) {
-			if (/qwen3\.8-27b/i.test(model)) reasoningEffort = "low";
-			else if (/deepseek-v4(?:\.1)?-flash/i.test(model)) reasoningEffort = "none";
-		}
-		const defaultBatch = isGroq
-			? 30
-			: isCloudflare && (reasoningEffort === "medium" || reasoningEffort === "xhigh")
-				? 4
-				: DEFAULT_BATCH_SIZE;
-		return {
-			provider: "openai-compat",
+		return buildOpenAiCompatBackend({
 			apiBase: customBase,
-			apiKey: customKey || undefined,
-			model,
-			batchSize: Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : defaultBatch,
-			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : isGroq ? 950 : 8192,
-			...(reasoningEffort ? { reasoningEffort } : {}),
-			explicitModel: Boolean(customModel),
-		};
+			apiKey: customKey,
+			model: customModel,
+			batchSize: envBatch,
+			maxTokens: envMaxTokens,
+			reasoningEffort: envReasoningEffort,
+		});
 	}
 
 	const geminiKey = env.GEMINI_API_KEY?.trim();
@@ -401,40 +427,52 @@ export function resolveTranslationBackend(env: Record<string, string | undefined
 	};
 }
 
-/** 按主后端构造自动降级候选链（如 Cloudflare 命中每日 10,000 Neurons 限额时自动回退至 Gemini 或免 Key 的 Index-Translate）。 */
+/**
+ * 按环境变量构造高准确度自动降级候选链（如主用 Cloudflare Workers AI 命中限额或暂不可用时，
+ * 自动切到显式配置的同款备用后端如 Groq `qwen/qwen3.8-27b` 或 `GEMINI_API_KEY`）。
+ * 故意不自动降级到公共小模型 Index-Translate，避免低质译文混入 main 词表；全挂时退出等待下次巡检重试。
+ */
 export function buildFallbackBackends(
 	primary: TranslationBackendConfig,
 	env: Record<string, string | undefined> = process.env,
 ): TranslationBackendConfig[] {
 	const fallbacks: TranslationBackendConfig[] = [];
-	const envBatch = Number(env.TRANSLATE_BATCH_SIZE ?? env.INDEX_TRANSLATE_BATCH_SIZE ?? "");
-	const envMaxTokens = Number(env.TRANSLATE_MAX_TOKENS ?? "");
-	const batchSize = Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : DEFAULT_BATCH_SIZE;
+	const fallbackBase = env.TRANSLATE_FALLBACK_API_BASE?.trim();
+	const fallbackKey = env.TRANSLATE_FALLBACK_API_KEY?.trim();
+	const fallbackModel = env.TRANSLATE_FALLBACK_MODEL?.trim();
+	const fallbackReasoning = env.TRANSLATE_FALLBACK_REASONING_EFFORT?.trim() || undefined;
+	const fallbackBatch = Number(env.TRANSLATE_FALLBACK_BATCH_SIZE ?? "");
+	const fallbackMaxTokens = Number(env.TRANSLATE_FALLBACK_MAX_TOKENS ?? "");
+
+	if (fallbackBase && (fallbackBase !== primary.apiBase || (fallbackModel && fallbackModel !== primary.model))) {
+		fallbacks.push(
+			buildOpenAiCompatBackend({
+				apiBase: fallbackBase,
+				apiKey: fallbackKey,
+				model: fallbackModel,
+				batchSize: fallbackBatch,
+				maxTokens: fallbackMaxTokens,
+				reasoningEffort: fallbackReasoning,
+			}),
+		);
+	}
 
 	if (primary.provider === "openai-compat" && env.GEMINI_API_KEY?.trim()) {
+		const envBatch = Number(env.TRANSLATE_BATCH_SIZE ?? env.INDEX_TRANSLATE_BATCH_SIZE ?? "");
+		const envMaxTokens = Number(env.TRANSLATE_MAX_TOKENS ?? "");
 		const geminiModel = env.GEMINI_MODEL?.trim();
 		fallbacks.push({
 			provider: "gemini",
 			apiBase: env.GEMINI_API_BASE?.trim() || GEMINI_OPENAI_BASE,
 			apiKey: env.GEMINI_API_KEY.trim(),
 			model: geminiModel || GEMINI_FALLBACK_MODELS[0],
-			batchSize,
+			batchSize: Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : DEFAULT_BATCH_SIZE,
 			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : 8192,
 			candidateModels: geminiModel ? [geminiModel] : [...GEMINI_FALLBACK_MODELS],
 			explicitModel: Boolean(geminiModel),
 		});
 	}
 
-	if (primary.provider !== "index-translate") {
-		fallbacks.push({
-			provider: "index-translate",
-			apiBase: env.INDEX_TRANSLATE_API_BASE?.trim() || DEFAULT_API_BASE,
-			model: env.INDEX_TRANSLATE_MODEL?.trim() || DEFAULT_MODEL,
-			batchSize,
-			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : 4096,
-			explicitModel: true,
-		});
-	}
 	return fallbacks;
 }
 
@@ -1176,9 +1214,13 @@ async function runApiSmokeCheck(): Promise<void> {
 	const glossaryPath = join(PACKAGE_ROOT, "docs/glossary.md");
 	const glossary = existsSync(glossaryPath) ? parseGlossaryMarkdown(readFileSync(glossaryPath, "utf8")) : [];
 	const config = await discoverGeminiModels(resolveTranslationBackend());
+	const fallbacks = buildFallbackBackends(config);
 	console.log(
 		`API 连通性检测：provider=${config.provider}, model=${config.model}, base=${config.apiBase}, batchSize=${config.batchSize}, maxTokens=${config.maxTokens}${config.reasoningEffort ? `, reasoningEffort=${config.reasoningEffort}` : ""}`,
 	);
+	if (fallbacks.length > 0) {
+		console.log(`备用降级链：${fallbacks.map(b => `${b.provider}/${b.model} (${b.apiBase})`).join(" → ")}`);
+	}
 	if (config.candidateModels && config.candidateModels.length > 1) {
 		console.log(`候选模型顺序：${config.candidateModels.slice(0, 6).join(", ")}`);
 	}

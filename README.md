@@ -57,7 +57,7 @@ TUI 内等价路径：先执行 `/marketplace update`（或 `/marketplace update
 
 ## 自动同步
 
-Cloudflare Worker 每 15 分钟巡检上游新版本，发现更新后触发 GitHub Actions 由 Cloudflare Workers AI `@cf/qwen/qwen3.8-27b` 自动增量翻译并校验发布。
+Cloudflare Worker 每 15 分钟巡检上游新版本，发现更新后触发 GitHub Actions 由 Cloudflare Workers AI `@cf/qwen/qwen3.8-27b`（备用 Groq `qwen/qwen3.8-27b`）自动增量翻译并校验发布。
 
 ## License
 

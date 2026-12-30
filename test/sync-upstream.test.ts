@@ -200,10 +200,21 @@ describe("sync-upstream 工具函数", () => {
 		expect(isDailyQuotaError("Daily free allocation of 10,000 neurons exceeded")).toBe(true);
 		expect(isDailyQuotaError("Limit 1000 on output tokens per minute (OTPM)")).toBe(false);
 
-		const cfFallbacks = buildFallbackBackends(cfQwen, { GEMINI_API_KEY: "g-key" });
-		expect(cfFallbacks.map(b => b.provider)).toEqual(["gemini", "index-translate"]);
-		const cfNoGeminiFallbacks = buildFallbackBackends(cfQwen, {});
-		expect(cfNoGeminiFallbacks.map(b => b.provider)).toEqual(["index-translate"]);
+		const cfWithGroqFallback = buildFallbackBackends(cfQwen, {
+			TRANSLATE_FALLBACK_API_BASE: "https://api.groq.com/openai/v1",
+			TRANSLATE_FALLBACK_API_KEY: "gsk-key",
+			TRANSLATE_FALLBACK_MODEL: "qwen/qwen3.8-27b",
+			GEMINI_API_KEY: "g-key",
+		});
+		expect(cfWithGroqFallback.map(b => `${b.provider}:${b.model}`)).toEqual([
+			"openai-compat:qwen/qwen3.8-27b",
+			"gemini:gemini-2.5-flash",
+		]);
+		expect(cfWithGroqFallback[0].maxTokens).toBe(950);
+		expect(cfWithGroqFallback[0].batchSize).toBe(30);
+
+		// 未配置显式备用时不自动降级到低质量公共模型 Index-Translate
+		expect(buildFallbackBackends(cfQwen, {})).toEqual([]);
 		expect(buildFallbackBackends(fallback, {})).toEqual([]);
 
 		expect(isLikelyProperNoun("Inception")).toBe(true);
