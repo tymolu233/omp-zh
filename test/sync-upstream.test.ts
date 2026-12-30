@@ -3,12 +3,14 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	buildFallbackBackends,
 	buildIndexTranslatePrompt,
 	buildTranslationPrompt,
 	bumpPatchVersion,
 	collectPendingTranslations,
 	GEMINI_OPENAI_BASE,
 	isDailyQuotaError,
+	isLikelyProperNoun,
 	packTranslationBatches,
 	parseGlossaryMarkdown,
 	parseJsonTranslationResponse,
@@ -189,6 +191,7 @@ describe("sync-upstream 工具函数", () => {
 			TRANSLATE_REASONING_EFFORT: "medium",
 		});
 		expect(cfOverride.reasoningEffort).toBe("medium");
+		expect(cfOverride.batchSize).toBe(4);
 
 		expect(parseRetryDelayMs("12", "", 3000)).toBe(12_500);
 		expect(parseRetryDelayMs(null, "Please try again in 4.2s.", 3000)).toBe(4700);
@@ -196,6 +199,21 @@ describe("sync-upstream 工具函数", () => {
 		expect(isDailyQuotaError("Limit 100 on requests per day (RPD)")).toBe(true);
 		expect(isDailyQuotaError("Daily free allocation of 10,000 neurons exceeded")).toBe(true);
 		expect(isDailyQuotaError("Limit 1000 on output tokens per minute (OTPM)")).toBe(false);
+
+		const cfFallbacks = buildFallbackBackends(cfQwen, { GEMINI_API_KEY: "g-key" });
+		expect(cfFallbacks.map(b => b.provider)).toEqual(["gemini", "index-translate"]);
+		const cfNoGeminiFallbacks = buildFallbackBackends(cfQwen, {});
+		expect(cfNoGeminiFallbacks.map(b => b.provider)).toEqual(["index-translate"]);
+		expect(buildFallbackBackends(fallback, {})).toEqual([]);
+
+		expect(isLikelyProperNoun("Inception")).toBe(true);
+		expect(isLikelyProperNoun("Cerebras")).toBe(true);
+		expect(isLikelyProperNoun("xAI")).toBe(true);
+		expect(isLikelyProperNoun("AWS Bedrock")).toBe(true);
+		expect(isLikelyProperNoun("Auto")).toBe(false);
+		expect(isLikelyProperNoun("Auto Resume")).toBe(false);
+		expect(isLikelyProperNoun("Default")).toBe(false);
+		expect(isLikelyProperNoun("Enable sandbox mode.")).toBe(false);
 
 		const batches = packTranslationBatches(
 			[

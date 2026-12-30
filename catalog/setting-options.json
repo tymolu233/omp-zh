@@ -445,6 +445,17 @@
 			"description": "对纯文本停止使用机械规则和小模型进行分类"
 		}
 	},
+	"features.yieldToAsk": {
+		"auto": {
+			"description": "当原生评判器可用时启用（默认）"
+		},
+		"off": {
+			"description": "已禁用"
+		},
+		"on": {
+			"description": "在交互式 TUI 会话中始终对纯文本停止进行分类"
+		}
+	},
 	"find.enabled": {
 		"auto": {
 			"description": "当第一个可用的评判角色为原生时启用"
@@ -1253,6 +1264,9 @@
 		}
 	},
 	"spelling.autocomplete": {
+		"apple": {
+			"description": "macOS 词典补全"
+		},
 		"auto": {
 			"description": "N-gram（无需下载）"
 		},

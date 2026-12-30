@@ -145,13 +145,9 @@ jobs:
             HIGHEST=$(printf "%s\n%s\n" "$LOCAL_VER" "$UPSTREAM_VER" | sort -V | tail -n 1)
             if [ "$HIGHEST" = "$UPSTREAM_VER" ]; then
               PENDING_BRANCH="auto-sync/omp-${UPSTREAM_VER}"
-              PENDING_ISSUE=$(gh issue list --state open --search "上游更新提醒：omp ${UPSTREAM_VER} in:title" --json number --jq '.[0].number // empty' 2>/dev/null || true)
               if git ls-remote --exit-code --heads origin "$PENDING_BRANCH" >/dev/null 2>&1; then
                 echo "needs_update=false" >> "$GITHUB_OUTPUT"
                 echo "Skip: pending review branch $PENDING_BRANCH already exists for upstream $UPSTREAM_VER (retry with workflow_dispatch force=true to force)"
-              elif [ -n "$PENDING_ISSUE" ]; then
-                echo "needs_update=false" >> "$GITHUB_OUTPUT"
-                echo "Skip: pending review issue #$PENDING_ISSUE already open for upstream $UPSTREAM_VER (retry with workflow_dispatch force=true to force)"
               else
                 echo "needs_update=true" >> "$GITHUB_OUTPUT"
                 echo "Upstream $UPSTREAM_VER is newer than local $LOCAL_VER"
@@ -248,6 +244,9 @@ jobs:
           git push origin HEAD:main
           SHA=$(git rev-parse --short HEAD)
 
+          # 若此前存在同版本待复核分支，自动清理
+          git push origin --delete "auto-sync/omp-${UPSTREAM_VER}" 2>/dev/null || true
+
           # 自动关闭对应的上游更新提醒 Issue（以及更早版本的提醒）
           for NUM in $(gh issue list --state open --search "上游更新提醒：omp in:title" --json number --jq '.[].number'); do
             gh issue close "$NUM" --comment "已由 GitHub Actions 自动完成 omp **${UPSTREAM_VER}** 适配（提交 \`${SHA}\`，通过 100% 词表覆盖率校验与全部单元测试）。本机依次执行 \`omp plugin marketplace update xiyingruyi\` 与 \`omp plugin upgrade omp-zh@xiyingruyi\` 即可更新（TUI 中先 \`/marketplace update\` 再 \`/marketplace upgrade omp-zh@xiyingruyi\`）。"
@@ -270,12 +269,15 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if [ -n "$(git status --porcelain)" ]; then
-            git checkout -B "$BRANCH"
-            git add -A
-            git commit -m "chore(wip): 尝试自动适配 omp ${UPSTREAM_VER}（待人工补齐）"
-            git push -f origin "$BRANCH"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "本次自动同步未产生任何文件变更（多为临时限额或网络异常），不创建待复核 Issue，等待下次巡检自动重试。"
+            exit 1
           fi
+
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -m "chore(wip): 尝试自动适配 omp ${UPSTREAM_VER}（待人工补齐）"
+          git push -f origin "$BRANCH"
 
           SUMMARY_JSON=$(cat /tmp/sync-summary.json 2>/dev/null || echo '{}')
           COVERAGE_OUT=$(cat /tmp/coverage.txt 2>/dev/null || echo '(无输出)')

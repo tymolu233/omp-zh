@@ -358,12 +358,17 @@ export function resolveTranslationBackend(env: Record<string, string | undefined
 			if (/qwen3\.8-27b/i.test(model)) reasoningEffort = "low";
 			else if (/deepseek-v4(?:\.1)?-flash/i.test(model)) reasoningEffort = "none";
 		}
+		const defaultBatch = isGroq
+			? 30
+			: isCloudflare && (reasoningEffort === "medium" || reasoningEffort === "xhigh")
+				? 4
+				: DEFAULT_BATCH_SIZE;
 		return {
 			provider: "openai-compat",
 			apiBase: customBase,
 			apiKey: customKey || undefined,
 			model,
-			batchSize: Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : isGroq ? 30 : DEFAULT_BATCH_SIZE,
+			batchSize: Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : defaultBatch,
 			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : isGroq ? 950 : 8192,
 			...(reasoningEffort ? { reasoningEffort } : {}),
 			explicitModel: Boolean(customModel),
@@ -394,6 +399,67 @@ export function resolveTranslationBackend(env: Record<string, string | undefined
 		maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : 4096,
 		explicitModel: true,
 	};
+}
+
+/** 按主后端构造自动降级候选链（如 Cloudflare 命中每日 10,000 Neurons 限额时自动回退至 Gemini 或免 Key 的 Index-Translate）。 */
+export function buildFallbackBackends(
+	primary: TranslationBackendConfig,
+	env: Record<string, string | undefined> = process.env,
+): TranslationBackendConfig[] {
+	const fallbacks: TranslationBackendConfig[] = [];
+	const envBatch = Number(env.TRANSLATE_BATCH_SIZE ?? env.INDEX_TRANSLATE_BATCH_SIZE ?? "");
+	const envMaxTokens = Number(env.TRANSLATE_MAX_TOKENS ?? "");
+	const batchSize = Number.isFinite(envBatch) && envBatch >= 1 ? Math.floor(envBatch) : DEFAULT_BATCH_SIZE;
+
+	if (primary.provider === "openai-compat" && env.GEMINI_API_KEY?.trim()) {
+		const geminiModel = env.GEMINI_MODEL?.trim();
+		fallbacks.push({
+			provider: "gemini",
+			apiBase: env.GEMINI_API_BASE?.trim() || GEMINI_OPENAI_BASE,
+			apiKey: env.GEMINI_API_KEY.trim(),
+			model: geminiModel || GEMINI_FALLBACK_MODELS[0],
+			batchSize,
+			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : 8192,
+			candidateModels: geminiModel ? [geminiModel] : [...GEMINI_FALLBACK_MODELS],
+			explicitModel: Boolean(geminiModel),
+		});
+	}
+
+	if (primary.provider !== "index-translate") {
+		fallbacks.push({
+			provider: "index-translate",
+			apiBase: env.INDEX_TRANSLATE_API_BASE?.trim() || DEFAULT_API_BASE,
+			model: env.INDEX_TRANSLATE_MODEL?.trim() || DEFAULT_MODEL,
+			batchSize,
+			maxTokens: Number.isFinite(envMaxTokens) && envMaxTokens >= 256 ? Math.floor(envMaxTokens) : 4096,
+			explicitModel: true,
+		});
+	}
+	return fallbacks;
+}
+
+const COMMON_UI_WORDS = new Set([
+	"all", "allow", "always", "append", "ask", "auto", "basic", "block", "bottom", "center", "clear", "close",
+	"compact", "custom", "dark", "default", "deny", "disable", "disabled", "display", "enable", "enabled",
+	"false", "fast", "force", "full", "general", "hide", "high", "inherit", "keep", "large", "left", "light",
+	"local", "low", "manual", "medium", "merge", "minimal", "model", "motion", "never", "no", "none", "normal",
+	"off", "on", "open", "quiet", "relaxed", "remote", "replace", "reset", "right", "settings", "show", "silent",
+	"simple", "skip", "slow", "small", "standard", "start", "stop", "strict", "system", "theme", "top", "true",
+	"verbose", "yes", "advanced",
+]);
+
+/** 判断选项标签或分组名是否属于模型忠实保留英文的短品牌/专名（如 Inception、Cerebras、xAI）。 */
+export function isLikelyProperNoun(text: string): boolean {
+	const trimmed = text.trim();
+	if (trimmed.length < 2 || trimmed.length > 36) return false;
+	if (/[.,;!?()\[\]{}]/.test(trimmed)) return false;
+	const tokens = trimmed.split(/\s+/);
+	if (tokens.length > 3) return false;
+	if (tokens.some(t => COMMON_UI_WORDS.has(t.toLowerCase()))) return false;
+	// 至少包含一个以大写字母开头或驼峰/缩写/带数字的标识词，且全部由 ASCII 专名字符构成
+	const validToken = /^[A-Za-z0-9][A-Za-z0-9.+:/_-]*$/;
+	if (!tokens.every(t => validToken.test(t))) return false;
+	return tokens.some(t => /^[A-Z]/.test(t) || /[a-z][A-Z]/.test(t) || /^[A-Z0-9]{2,}$/.test(t));
 }
 
 /** 动态查询 Gemini 账号可用的最新 Flash 模型列表，失败时保留内置兜底顺序。 */
@@ -570,7 +636,7 @@ async function callChatCompletionOnce(
 			lastError = error;
 			const nonRetryable =
 				error instanceof HttpApiError &&
-				([400, 401, 403, 404].includes(error.status) || error.dailyQuotaExhausted);
+				([400, 401, 403, 404, 408].includes(error.status) || error.dailyQuotaExhausted);
 			if (nonRetryable || attempt >= maxRetries) break;
 			const waitMs =
 				error instanceof HttpApiError && error.retryAfterMs !== undefined
@@ -928,8 +994,13 @@ export function collectPendingTranslations(
 	return items;
 }
 
-/** 把翻译结果写回 catalog/*.json，保持原有排序与制表符缩进。 */
-function applyTranslationsToCatalog(items: TranslationItem[], translated: Map<string, string>, catalogDir = CATALOG_DIR): void {
+/** 把翻译结果写回 catalog/*.json，保持原有排序与制表符缩进；若模型对短专名选项/分组保留英文原名则自动收录进 proper-nouns.json。 */
+function applyTranslationsToCatalog(
+	items: TranslationItem[],
+	translated: Map<string, string>,
+	catalogDir = CATALOG_DIR,
+	properNounsPath = join(PACKAGE_ROOT, "scripts/proper-nouns.json"),
+): void {
 	const settingsPath = join(catalogDir, "settings.json");
 	const commandsPath = join(catalogDir, "commands.json");
 	const groupsPath = join(catalogDir, "groups.json");
@@ -941,12 +1012,19 @@ function applyTranslationsToCatalog(items: TranslationItem[], translated: Map<st
 	const groups = readJson<Record<string, string>>(groupsPath, {});
 	const options = readJson<Record<string, string>>(optionsPath, {});
 	const settingOptions = readJson<Record<string, Record<string, { label?: string; description?: string }>>>(settingOptionsPath, {});
+	const proper = readJson<{ _comment?: string; groups?: string[]; options?: string[]; optionDescriptions?: string[]; uiExact?: string[] }>(
+		properNounsPath,
+		{},
+	);
+	const properGroups = new Set(proper.groups ?? []);
+	const properOptions = new Set(proper.options ?? []);
 
 	let dirtySettings = false;
 	let dirtyCommands = false;
 	let dirtyGroups = false;
 	let dirtyOptions = false;
 	let dirtySettingOptions = false;
+	let dirtyProper = false;
 
 	for (const item of items) {
 		const zh = translated.get(item.id);
@@ -963,9 +1041,19 @@ function applyTranslationsToCatalog(items: TranslationItem[], translated: Map<st
 		} else if (item.area === "groups") {
 			groups[item.key] = zh;
 			dirtyGroups = true;
+			if (zh === item.source && isLikelyProperNoun(item.source) && !properGroups.has(item.source)) {
+				properGroups.add(item.source);
+				dirtyProper = true;
+				console.log(`  自动收录专名白名单（groups）：${item.source}`);
+			}
 		} else if (item.area === "options") {
 			options[item.key] = zh;
 			dirtyOptions = true;
+			if (zh === item.source && isLikelyProperNoun(item.source) && !properOptions.has(item.source)) {
+				properOptions.add(item.source);
+				dirtyProper = true;
+				console.log(`  自动收录专名白名单（options）：${item.source}`);
+			}
 		} else if (item.area === "settingOptions" && item.subkey !== undefined) {
 			const bucket = settingOptions[item.key] ?? {};
 			const entry = bucket[item.subkey] ?? {};
@@ -981,6 +1069,11 @@ function applyTranslationsToCatalog(items: TranslationItem[], translated: Map<st
 	if (dirtyGroups) writeJson(groupsPath, sortRecord(groups));
 	if (dirtyOptions) writeJson(optionsPath, sortRecord(options));
 	if (dirtySettingOptions) writeJson(settingOptionsPath, sortRecord(settingOptions));
+	if (dirtyProper) {
+		proper.groups = [...properGroups].sort((a, b) => a.localeCompare(b));
+		proper.options = [...properOptions].sort((a, b) => a.localeCompare(b));
+		writeJson(properNounsPath, proper);
+	}
 }
 
 /** 同步更新 src/i18n/catalog.ts、package.json、README.md 中的宿主版本号与覆盖统计。 */
@@ -1256,9 +1349,10 @@ async function main() {
 	const failed: Array<{ id: string; source: string; error: string }> = [];
 	let backend = resolveTranslationBackend();
 
-	// 3. 调用翻译模型（自定义 OpenAI 兼容 > Gemini > Index-Translate）
+	// 3. 调用翻译模型（自定义 OpenAI 兼容 > Gemini > Index-Translate；命中日限额自动降级到备用后端）
 	if (pending.length > 0 && !args.dryRun && !args.noTranslate) {
 		backend = await discoverGeminiModels(backend);
+		const fallbacks = buildFallbackBackends(backend);
 		const glossaryPath = join(PACKAGE_ROOT, "docs/glossary.md");
 		const glossary = existsSync(glossaryPath) ? parseGlossaryMarkdown(readFileSync(glossaryPath, "utf8")) : [];
 		const targetOutBudget = Math.min(Math.floor(backend.maxTokens * 0.78), 2200);
@@ -1270,7 +1364,30 @@ async function main() {
 		for (let i = 0; i < batches.length; i++) {
 			const slice = batches[i];
 			console.log(`  翻译批次 ${i + 1}/${batches.length}（${slice.length} 条）`);
-			await translateBatchWithFallback(slice, glossary, backend, translated, failed);
+			while (true) {
+				const beforeFailed = failed.length;
+				try {
+					await translateBatchWithFallback(slice, glossary, backend, translated, failed);
+					// 若主后端整批完全失败且还有备用后端，切备用重试本批未译条目
+					const remaining = slice.filter(item => !translated.has(item.id));
+					if (remaining.length === slice.length && fallbacks.length > 0) {
+						failed.length = beforeFailed;
+						const next = await discoverGeminiModels(fallbacks.shift()!);
+						console.warn(`主后端 ${backend.provider}/${backend.model} 本批全部失败，自动降级至备用后端 ${next.provider}/${next.model} 重试…`);
+						backend = next;
+						continue;
+					}
+					break;
+				} catch (error) {
+					if (error instanceof HttpApiError && error.dailyQuotaExhausted && fallbacks.length > 0) {
+						const next = await discoverGeminiModels(fallbacks.shift()!);
+						console.warn(`主后端 ${backend.provider}/${backend.model} 命中每日限额，自动降级至备用后端 ${next.provider}/${next.model}：${error.message}`);
+						backend = next;
+						continue;
+					}
+					throw error;
+				}
+			}
 		}
 		console.log(`翻译完成（实际模型：${backend.model}）：成功 ${translated.size} 条，失败 ${failed.length} 条`);
 	}
