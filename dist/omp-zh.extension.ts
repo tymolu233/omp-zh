@@ -1,6 +1,6 @@
 // 由 scripts/build.ts 生成，请勿手改。源文件：src/（13 个模块）。
 // 宿主只重写扩展入口里的裸包名，所以全部 @oh-my-pi/* 与 node:* import 都集中在这里。
-import { existsSync, readdirSync, readFileSync, mkdirSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, mkdirSync, unlinkSync, writeFileSync, appendFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
@@ -863,21 +863,22 @@ function loadCatalog(dir = CATALOG_DIR): LoadedCatalog {
 
 // ── auto-upgrade.ts ──
 /**
- * 宿主版本领先于随包快照时的后台静默自更新。
+ * 宿主版本领先于随包快照时的滞后追踪与兜底静默自更新。
  *
- * 触发条件：
- *  - `hostVersion > bundledVersion`（例如用户刚升级 `omp` 到新版本，而本机 marketplace 插件还停在旧版）；
- *  - 未设置 `OMP_ZH_NO_AUTO_UPGRADE=1` 且不在单元测试环境；
- *  - 距离上次为同一宿主版本触发已超过冷却时间（默认 15 分钟）。
- *
- * 行为：以 detached + stdio:"ignore" 后台静默拉取 marketplace 并升级 `omp-zh@xiyingruyi`，
- * 不阻塞会话启动、不在首屏刷红叉，下次打开 `omp` 标签页即自动加载新版本。
+ * 行为：
+ *  1. 首次检测到 `hostVersion > bundledVersion` 时在 `<agentDir>/omp-zh-autoupgrade.json` 记录 `firstSeenAt`；
+ *     连续滞后达到 24 小时仍未对齐时，返回 `laggingOver24h: true` 供首屏给出一行温和提示（0–24h 内保持静默无感）。
+ *  2. 若 `<agentDir>/config.yml` 未开启宿主原生的 `marketplace.autoUpdate: auto`，则在冷却期（默认 15 分钟）外
+ *     以 detached + stdio:"ignore" 后台静默执行 `omp plugin marketplace update` + `upgrade` 兜底；
+ *     若宿主已开启原生 `auto`，直接让路以避免并发读写插件缓存。
+ *  3. 宿主与随包快照重新对齐后自动清理旧滞后记录。
  */
 
 
 
 
 const DEFAULT_COOLDOWN_MS = 15 * 60 * 1000;
+const DEFAULT_LAG_REMIND_MS = 24 * 60 * 60 * 1000;
 const MARKETPLACE_NAME = "xiyingruyi";
 const PLUGIN_SPEC = "omp-zh@xiyingruyi";
 
@@ -890,6 +891,7 @@ interface AutoUpgradeOptions {
 	bundledVersion?: string;
 	agentDir?: string;
 	cooldownMs?: number;
+	remindAfterMs?: number;
 	now?: number;
 	execPath?: string;
 	env?: Record<string, string | undefined>;
@@ -897,9 +899,18 @@ interface AutoUpgradeOptions {
 	spawnUpgrade?: (ompCmd: string) => void;
 }
 
-interface CooldownState {
+interface VersionLagResult {
+	hostAhead: boolean;
+	laggingOverThreshold: boolean;
+	lagHours: number;
+	triggeredUpgrade: boolean;
+	nativeAutoUpdate: boolean;
+}
+
+interface LagState {
 	hostVersion?: string;
 	bundledVersion?: string;
+	firstSeenAt?: number;
 	triggeredAt?: number;
 }
 
@@ -910,7 +921,7 @@ function parseSemverTuple(version: string | undefined): [number, number, number]
 	return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-/** 从随包快照路径（如 `.../snapshot-19.8.16.json`）提取版本号。 */
+/** 从随包快照路径（如 `.../snapshot-19.9.0.json`）提取版本号。 */
 function bundledSnapshotVersion(snapshotFile: string = SNAPSHOT_FILE): string | undefined {
 	const match = /snapshot-(\d+\.\d+\.\d+)\.json$/.exec(basename(snapshotFile));
 	return match?.[1];
@@ -932,21 +943,60 @@ function resolveOmpExecutable(execPath: string = process.execPath): string {
 	return basename(execPath) === "omp" ? execPath : "omp";
 }
 
-function readCooldownState(path: string): CooldownState | undefined {
+/** 检查 `<agentDir>/config.yml` 是否已开启宿主原生的 `marketplace.autoUpdate: auto`。 */
+function hasNativeMarketplaceAutoUpdate(agentDir: string | undefined): boolean {
+	if (!agentDir) return false;
+	const cfgPath = join(agentDir, "config.yml");
+	if (!existsSync(cfgPath)) return false;
+	try {
+		const lines = readFileSync(cfgPath, "utf8").split(/\r?\n/);
+		let inMarketplace = false;
+		for (const rawLine of lines) {
+			const line = rawLine.replace(/#.*$/, "");
+			if (!line.trim()) continue;
+			if (/^marketplace\s*:\s*$/.test(line)) {
+				inMarketplace = true;
+				continue;
+			}
+			if (inMarketplace) {
+				if (!/^\s+/.test(line)) {
+					inMarketplace = false;
+					continue;
+				}
+				const match = /^\s+autoUpdate\s*:\s*["']?([A-Za-z0-9_-]+)["']?\s*$/.exec(line);
+				if (match) return match[1].toLowerCase() === "auto";
+			}
+		}
+		return false;
+	} catch {
+		return false;
+	}
+}
+
+function readLagState(path: string): LagState | undefined {
 	if (!existsSync(path)) return undefined;
 	try {
-		return JSON.parse(readFileSync(path, "utf8")) as CooldownState;
+		return JSON.parse(readFileSync(path, "utf8")) as LagState;
 	} catch {
 		return undefined;
 	}
 }
 
-function writeCooldownState(path: string, state: CooldownState): void {
+function writeLagState(path: string, state: LagState): void {
 	try {
 		mkdirSync(join(path, ".."), { recursive: true });
 		writeFileSync(path, `${JSON.stringify(state, null, "\t")}\n`, "utf8");
 	} catch {
-		// 冷却文件写失败时不影响主流程
+		// 状态文件写失败时不影响主流程
+	}
+}
+
+function clearLagState(path: string): void {
+	if (!existsSync(path)) return;
+	try {
+		unlinkSync(path);
+	} catch {
+		// 忽略清理失败
 	}
 }
 
@@ -961,45 +1011,73 @@ function spawnDetachedUpgrade(ompCmd: string): void {
 }
 
 /**
- * 若宿主版本高于随包快照且不在冷却期内，则在后台静默拉取并升级本机插件。
- * 返回是否实际触发了后台升级。
+ * 追踪版本滞后时长，并在宿主未开启原生 `marketplace.autoUpdate: auto` 时按冷却期触发后台兜底升级。
  */
-function maybeTriggerBackgroundUpgrade(options: AutoUpgradeOptions): boolean {
-	const env = options.env ?? process.env;
-	if (env.OMP_ZH_NO_AUTO_UPGRADE === "1" || env.NODE_ENV === "test") return false;
+function handleVersionLag(options: AutoUpgradeOptions): VersionLagResult {
 	const bundledVersion = options.bundledVersion ?? bundledSnapshotVersion();
-	if (!isHostAheadOfBundled(options.hostVersion, bundledVersion)) return false;
+	const hostAhead = isHostAheadOfBundled(options.hostVersion, bundledVersion);
+	const statePath = options.agentDir ? join(options.agentDir, "omp-zh-autoupgrade.json") : undefined;
+
+	if (!hostAhead) {
+		if (statePath) clearLagState(statePath);
+		return {
+			hostAhead: false,
+			laggingOverThreshold: false,
+			lagHours: 0,
+			triggeredUpgrade: false,
+			nativeAutoUpdate: false,
+		};
+	}
 
 	const now = options.now ?? Date.now();
 	const cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
-	const statePath = options.agentDir ? join(options.agentDir, "omp-zh-autoupgrade.json") : undefined;
-	if (statePath) {
-		const prev = readCooldownState(statePath);
-		if (
-			prev &&
-			prev.hostVersion === options.hostVersion &&
-			typeof prev.triggeredAt === "number" &&
-			now - prev.triggeredAt < cooldownMs
-		) {
-			return false;
+	const remindAfterMs = options.remindAfterMs ?? DEFAULT_LAG_REMIND_MS;
+	const prev = statePath ? readLagState(statePath) : undefined;
+	const samePair = prev?.hostVersion === options.hostVersion && prev?.bundledVersion === bundledVersion;
+	const firstSeenAt = samePair && typeof prev?.firstSeenAt === "number" ? prev.firstSeenAt : now;
+	const elapsedMs = Math.max(0, now - firstSeenAt);
+	const laggingOverThreshold = elapsedMs >= remindAfterMs;
+	const lagHours = Math.floor(elapsedMs / (60 * 60 * 1000));
+
+	const env = options.env ?? process.env;
+	const nativeAutoUpdate = hasNativeMarketplaceAutoUpdate(options.agentDir);
+	const disabled = env.OMP_ZH_NO_AUTO_UPGRADE === "1" || env.NODE_ENV === "test";
+	const inCooldown =
+		samePair && typeof prev?.triggeredAt === "number" && now - prev.triggeredAt < cooldownMs;
+
+	let triggeredUpgrade = false;
+	let triggeredAt = samePair ? prev?.triggeredAt : undefined;
+
+	if (!disabled && !nativeAutoUpdate && !inCooldown) {
+		const ompCmd = resolveOmpExecutable(options.execPath);
+		try {
+			(options.spawnUpgrade ?? spawnDetachedUpgrade)(ompCmd);
+			triggeredUpgrade = true;
+			triggeredAt = now;
+			options.logger?.info?.(
+				`[omp-zh] host ${options.hostVersion} > bundled ${bundledVersion}, triggered silent background upgrade via ${ompCmd}`,
+			);
+		} catch {
+			triggeredUpgrade = false;
 		}
-		writeCooldownState(statePath, {
+	}
+
+	if (statePath) {
+		writeLagState(statePath, {
 			hostVersion: options.hostVersion,
 			bundledVersion,
-			triggeredAt: now,
+			firstSeenAt,
+			...(triggeredAt !== undefined ? { triggeredAt } : {}),
 		});
 	}
 
-	const ompCmd = resolveOmpExecutable(options.execPath);
-	try {
-		(options.spawnUpgrade ?? spawnDetachedUpgrade)(ompCmd);
-		options.logger?.info?.(
-			`[omp-zh] host ${options.hostVersion} > bundled ${bundledVersion}, triggered silent background upgrade via ${ompCmd}`,
-		);
-		return true;
-	} catch {
-		return false;
-	}
+	return {
+		hostAhead: true,
+		laggingOverThreshold,
+		lagHours,
+		triggeredUpgrade,
+		nativeAutoUpdate,
+	};
 }
 
 // ── diagnostics.ts ──
@@ -4214,15 +4292,12 @@ function ompZh(pi: ExtensionApiLike): void {
 		// 宿主入口已全部读过一遍，这时再记自检：入口在加载期判会误报（根包副作用尚未注册设置项）。
 		checkHost();
 		const bundledVersion = bundledSnapshotVersion();
-		const hostAhead = isHostAheadOfBundled(runtime.hostVersion, bundledVersion);
-		if (hostAhead) {
-			maybeTriggerBackgroundUpgrade({
-				hostVersion: runtime.hostVersion,
-				bundledVersion,
-				agentDir: runtime.agentDir ?? hostAgentDir(),
-				logger: pi.logger,
-			});
-		}
+		const lag = handleVersionLag({
+			hostVersion: runtime.hostVersion,
+			bundledVersion,
+			agentDir: runtime.agentDir ?? hostAgentDir(),
+			logger: pi.logger,
+		});
 		if (runtime.announced) return;
 		runtime.announced = true;
 		const stats = runtime.translator.stats;
@@ -4231,14 +4306,21 @@ function ompZh(pi: ExtensionApiLike): void {
 			: "omp-zh：当前为英文界面。输入 /zh-cn on 启用中文。";
 		ctx?.ui?.notify?.(text, runtime.config.enabled ? "info" : "warning");
 		const notify = ctx?.ui?.notify;
-		// 宿主版本高于随包快照时，doctor 的缺快照/缺新词条属于正常版本滞后，已在后台静默触发自更新；
-		// 首屏不再弹红叉干扰，详细差异保留给手动 `/zh-cn doctor` 查看。非 doctor 的致命错误仍照常提醒。
+		// 宿主版本高于随包快照时，doctor 的缺快照/缺新词条属于正常版本滞后：
+		// 24 小时内保持完全静默无感（由宿主 marketplace.autoUpdate 或后台兜底自动同步）；
+		// 若连续滞后超过 24 小时，仅给一行温和提示提醒检查云端待复核状态；非 doctor 致命错误照常报红。
 		const startupErrors = runtime.diagnostics.items.filter(
-			item => item.level === "error" && !(hostAhead && item.area === "doctor"),
+			item => item.level === "error" && !(lag.hostAhead && item.area === "doctor"),
 		);
 		if (startupErrors.length > 0 && notify) {
 			const top = formatDiagnostics(startupErrors, 5);
 			notify.call(ctx?.ui, `omp-zh 自检发现 ${startupErrors.length} 个错误、${report.warnings} 组未译/过期：\n${top}\n输入 /zh-cn doctor 查看全量。`, "error");
+		} else if (lag.laggingOverThreshold && notify) {
+			notify.call(
+				ctx?.ui,
+				`omp-zh：词表（${bundledVersion ?? "旧版"}）已落后宿主 ${runtime.hostVersion ?? ""} 超过 ${lag.lagHours} 小时，云端自动同步可能待复核。输入 /zh-cn doctor 查看详情。`,
+				"warning",
+			);
 		}
 	});
 

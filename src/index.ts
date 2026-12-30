@@ -18,7 +18,7 @@
 import * as root from "@oh-my-pi/pi-coding-agent";
 import { dirname, join } from "node:path";
 import { assertLayout, type LayoutCheck, loadCatalog } from "./i18n/catalog";
-import { bundledSnapshotVersion, isHostAheadOfBundled, maybeTriggerBackgroundUpgrade } from "./auto-upgrade";
+import { bundledSnapshotVersion, handleVersionLag } from "./auto-upgrade";
 import { type Catalog, emptyCatalog, Translator } from "./i18n/engine";
 import { Diagnostics, formatDiagnostics } from "./diagnostics";
 import { flushPendingSnapshot, formatDoctor, loadSnapshot, resetSnapshotCache, runDoctor, type DoctorReport, type UpstreamLists } from "./doctor";
@@ -582,15 +582,12 @@ export default function ompZh(pi: ExtensionApiLike): void {
 		// 宿主入口已全部读过一遍，这时再记自检：入口在加载期判会误报（根包副作用尚未注册设置项）。
 		checkHost();
 		const bundledVersion = bundledSnapshotVersion();
-		const hostAhead = isHostAheadOfBundled(runtime.hostVersion, bundledVersion);
-		if (hostAhead) {
-			maybeTriggerBackgroundUpgrade({
-				hostVersion: runtime.hostVersion,
-				bundledVersion,
-				agentDir: runtime.agentDir ?? hostAgentDir(),
-				logger: pi.logger,
-			});
-		}
+		const lag = handleVersionLag({
+			hostVersion: runtime.hostVersion,
+			bundledVersion,
+			agentDir: runtime.agentDir ?? hostAgentDir(),
+			logger: pi.logger,
+		});
 		if (runtime.announced) return;
 		runtime.announced = true;
 		const stats = runtime.translator.stats;
@@ -599,14 +596,21 @@ export default function ompZh(pi: ExtensionApiLike): void {
 			: "omp-zh：当前为英文界面。输入 /zh-cn on 启用中文。";
 		ctx?.ui?.notify?.(text, runtime.config.enabled ? "info" : "warning");
 		const notify = ctx?.ui?.notify;
-		// 宿主版本高于随包快照时，doctor 的缺快照/缺新词条属于正常版本滞后，已在后台静默触发自更新；
-		// 首屏不再弹红叉干扰，详细差异保留给手动 `/zh-cn doctor` 查看。非 doctor 的致命错误仍照常提醒。
+		// 宿主版本高于随包快照时，doctor 的缺快照/缺新词条属于正常版本滞后：
+		// 24 小时内保持完全静默无感（由宿主 marketplace.autoUpdate 或后台兜底自动同步）；
+		// 若连续滞后超过 24 小时，仅给一行温和提示提醒检查云端待复核状态；非 doctor 致命错误照常报红。
 		const startupErrors = runtime.diagnostics.items.filter(
-			item => item.level === "error" && !(hostAhead && item.area === "doctor"),
+			item => item.level === "error" && !(lag.hostAhead && item.area === "doctor"),
 		);
 		if (startupErrors.length > 0 && notify) {
 			const top = formatDiagnostics(startupErrors, 5);
 			notify.call(ctx?.ui, `omp-zh 自检发现 ${startupErrors.length} 个错误、${report.warnings} 组未译/过期：\n${top}\n输入 /zh-cn doctor 查看全量。`, "error");
+		} else if (lag.laggingOverThreshold && notify) {
+			notify.call(
+				ctx?.ui,
+				`omp-zh：词表（${bundledVersion ?? "旧版"}）已落后宿主 ${runtime.hostVersion ?? ""} 超过 ${lag.lagHours} 小时，云端自动同步可能待复核。输入 /zh-cn doctor 查看详情。`,
+				"warning",
+			);
 		}
 	});
 
