@@ -14,7 +14,9 @@
  *
  * 命令名、`value`、`icon`、`usage` 一律不动；每处改写失败都记具体命令名 + 字段。
  */
+import { readFileSync } from "node:fs";
 import * as slashMod from "@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry";
+import { loadCatalog, SNAPSHOT_FILE } from "../i18n/catalog";
 import type { Diagnostics } from "../diagnostics";
 import { patchProperty, type PropertySnapshot, restoreProperty, type Translator } from "../i18n/engine";
 import { patchWrappedView } from "../wrapped";
@@ -159,6 +161,26 @@ export class CommandsPatch {
 		return { names, subNames, dynamic };
 	}
 
+	static englishDescription(key: string, current: string): string {
+		const translated = loadCatalog().catalog.commands[key];
+		// 重载后若仍读到译文，用快照里的英文描述。旧版译文不一定等于当前词表。
+		if (translated !== current && !/[\u4e00-\u9fff]/.test(current)) return current;
+		try {
+			const parsed = JSON.parse(readFileSync(SNAPSHOT_FILE, "utf8")) as {
+				commands?: Array<{ name?: string; description?: string | null; subcommands?: Array<{ name?: string; description?: string | null }> }>;
+			};
+			for (const command of parsed.commands ?? []) {
+				if (command.name === key && typeof command.description === "string") return command.description;
+				for (const sub of command.subcommands ?? []) {
+					if (`${command.name}:${sub.name}` === key && typeof sub.description === "string") return sub.description;
+				}
+			}
+		} catch {
+			return current;
+		}
+		return current;
+	}
+
 	/**
 	 * 在 `apply()` 之前逐条抓下所有命令的英文描述（`name` 与 `name:sub`）。
 	 *
@@ -168,7 +190,7 @@ export class CommandsPatch {
 		for (const spec of specs()) {
 			if (typeof spec.name !== "string") continue;
 			const description = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
-			if (typeof description === "string" && !sources.has(spec.name)) sources.set(spec.name, description);
+			if (typeof description === "string") sources.set(spec.name, CommandsPatch.englishDescription(spec.name, description));
 			if (!Array.isArray(spec.subcommands)) continue;
 			for (const raw of spec.subcommands) {
 				if (!raw || typeof raw !== "object") continue;
@@ -176,7 +198,7 @@ export class CommandsPatch {
 				if (typeof sub.name !== "string") continue;
 				const key = `${spec.name}:${sub.name}`;
 				const subDescription = Object.getOwnPropertyDescriptor(sub, "description")?.value ?? sub.description;
-				if (typeof subDescription === "string" && !sources.has(key)) sources.set(key, subDescription);
+				if (typeof subDescription === "string") sources.set(key, CommandsPatch.englishDescription(key, subDescription));
 			}
 		}
 	}
@@ -185,13 +207,14 @@ export class CommandsPatch {
 	static snapshotSource() {
 		return specs().flatMap(spec => {
 			if (typeof spec.name !== "string") return [];
-			const description = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
+			const rawDescription = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
+			const description = typeof rawDescription === "string" ? CommandsPatch.englishDescription(spec.name, rawDescription) : rawDescription;
 			const subcommands = Array.isArray(spec.subcommands)
 				? spec.subcommands.flatMap(raw => {
 						if (!raw || typeof raw !== "object") return [];
 						const sub = raw as { name?: unknown; description?: unknown };
 						if (typeof sub.name !== "string") return [];
-						return [{ name: sub.name, description: typeof sub.description === "string" ? sub.description : null }];
+						return [{ name: sub.name, description: typeof sub.description === "string" ? CommandsPatch.englishDescription(`${spec.name}:${sub.name}`, sub.description) : null }];
 					})
 				: [];
 			return [

@@ -438,6 +438,19 @@ export function canPatchProperty(target: object, key: string): boolean {
  * 失败时返回具体原因（不可写 / 不可配置 / 对象不可扩展 / defineProperty 抛错），
  * 调用方必须把原因记进诊断，不得静默跳过。
  */
+const RESTORE_LOG = Symbol.for("omp-zh.restore-log");
+
+/**
+ * 扩展重载会换一个模块实例，上一轮装上的 getter 不会跟着消失。
+ * 把每次成功的改写记在进程级日志里，下一轮启动先还原，再抓英文原文。
+ */
+export function restoreRememberedPatches(): void {
+	const host = globalThis as Record<symbol, PropertySnapshot[] | undefined>;
+	const log = host[RESTORE_LOG] ?? [];
+	for (let i = log.length - 1; i >= 0; i--) restoreProperty(log[i]);
+	host[RESTORE_LOG] = [];
+}
+
 export function patchProperty(target: object, key: string, get: () => unknown): PatchOutcome {
 	if (!target || typeof target !== "object") return { ok: false, reason: "目标不是对象" };
 	const snapshot = snapshotProperty(target, key);
@@ -459,6 +472,8 @@ export function patchProperty(target: object, key: string, get: () => unknown): 
 			configurable: descriptor?.configurable ?? true,
 			enumerable: descriptor?.enumerable ?? true,
 		});
+		const host = globalThis as Record<symbol, PropertySnapshot[] | undefined>;
+		(host[RESTORE_LOG] ??= []).push(snapshot);
 		return { ok: true, snapshot };
 	} catch (error) {
 		return { ok: false, reason: `defineProperty 抛错：${error instanceof Error ? error.message : String(error)}` };

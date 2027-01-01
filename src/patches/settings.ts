@@ -16,6 +16,8 @@ import "@oh-my-pi/pi-coding-agent";
 import * as defsMod from "@oh-my-pi/pi-coding-agent/config/settings-defs";
 import * as registryMod from "@oh-my-pi/pi-coding-agent/config/registry";
 import type { Diagnostics } from "../diagnostics";
+import { readFileSync } from "node:fs";
+import { loadCatalog, SNAPSHOT_FILE } from "../i18n/catalog";
 import { canPatchProperty, localizeOptionsArray, patchProperty, type PropertySnapshot, restoreProperty, type Translator } from "../i18n/engine";
 
 interface UiMeta {
@@ -78,9 +80,46 @@ const EMPTY_STATS = (): SettingsStats => ({
  */
 let capturedGroups: string[][] | undefined;
 
+const GROUP_STORE = Symbol.for("omp-zh.group-originals");
+
+function snapshotGroups(): Record<string, string[]> {
+	try {
+		const parsed = JSON.parse(readFileSync(SNAPSHOT_FILE, "utf8")) as { tabs?: { groups?: Record<string, unknown[]> } };
+		const groups = parsed.tabs?.groups ?? {};
+		return Object.fromEntries(
+			Object.entries(groups).map(([tab, list]) => [tab, Array.isArray(list) ? list.map(item => String(item)) : []]),
+		);
+	} catch {
+		return {};
+	}
+}
+
 /** 在 apply 之前调用：把每个分组的英文标题抄下来（只认字符串槽位）。 */
 export function captureGroups(): void {
-	capturedGroups = Object.values(defs.TAB_GROUPS ?? {}).map(list => (Array.isArray(list) ? list.map((item: unknown) => String(item)) : []));
+	const groups = loadCatalog().catalog.groups;
+	const reverse = new Map<string, string>();
+	for (const [en, zh] of Object.entries(groups)) {
+		if (zh !== en) reverse.set(zh, en);
+	}
+	const baseline = snapshotGroups();
+	const snapshot = Object.entries(defs.TAB_GROUPS ?? {}).map(([tab, list]) => {
+		if (!Array.isArray(list)) return [];
+		const baselineList = baseline[tab] ?? [];
+		return list.map((item: unknown, index: number) => {
+			const name = String(item);
+			// 词表键是英文。已经是英文就原样保留。
+			if (groups[name] !== undefined) return name;
+			// 上一轮译文还挂在槽位上时，先按当前词表反查。
+			const recovered = reverse.get(name);
+			if (recovered) return recovered;
+			// 旧版译文可能已经不在当前词表里，例如「事后回顾」。同槽位的快照仍是英文原文。
+			if (/[\u4e00-\u9fff]/.test(name) && baselineList.length === list.length) return baselineList[index] ?? name;
+			return name;
+		});
+	});
+	// 恢复后的快照已经是英文。直接覆盖，避免把上一轮误抓的中文分组名留下来。
+	(globalThis as Record<symbol, string[][] | undefined>)[GROUP_STORE] = snapshot;
+	capturedGroups = snapshot;
 }
 
 /** 分组槽位的英文原文；没捕获过就返回当前读取值。 */
@@ -332,8 +371,8 @@ export class SettingsPatch {
 					continue;
 				}
 				for (let i = 0; i < list.length; i++) {
-					const en = list[i];
-					if (typeof en !== "string") continue;
+					const en = originalGroup(list, i);
+					if (en.length === 0) continue;
 					const key = `TAB_GROUPS:${tab}:${i}`;
 					if (!sources.has(key)) sources.set(key, en);
 					if (setGroup(list, String(i), () => translator.group(key, sources.get(key)!) ?? sources.get(key)!, `TAB_GROUPS.${tab}[${i}]`, key)) {

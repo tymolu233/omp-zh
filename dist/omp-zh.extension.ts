@@ -11,7 +11,7 @@ import * as registryMod from "@oh-my-pi/pi-coding-agent/config/registry";
 import * as root from "@oh-my-pi/pi-coding-agent";
 import { homedir } from "node:os";
 
-// ── i18n/engine.ts ──
+// ── i18n\engine.ts ──
 /**
  * 翻译引擎。
  *
@@ -452,6 +452,19 @@ function canPatchProperty(target: object, key: string): boolean {
  * 失败时返回具体原因（不可写 / 不可配置 / 对象不可扩展 / defineProperty 抛错），
  * 调用方必须把原因记进诊断，不得静默跳过。
  */
+const RESTORE_LOG = Symbol.for("omp-zh.restore-log");
+
+/**
+ * 扩展重载会换一个模块实例，上一轮装上的 getter 不会跟着消失。
+ * 把每次成功的改写记在进程级日志里，下一轮启动先还原，再抓英文原文。
+ */
+function restoreRememberedPatches(): void {
+	const host = globalThis as Record<symbol, PropertySnapshot[] | undefined>;
+	const log = host[RESTORE_LOG] ?? [];
+	for (let i = log.length - 1; i >= 0; i--) restoreProperty(log[i]);
+	host[RESTORE_LOG] = [];
+}
+
 function patchProperty(target: object, key: string, get: () => unknown): PatchOutcome {
 	if (!target || typeof target !== "object") return { ok: false, reason: "目标不是对象" };
 	const snapshot = snapshotProperty(target, key);
@@ -473,6 +486,8 @@ function patchProperty(target: object, key: string, get: () => unknown): PatchOu
 			configurable: descriptor?.configurable ?? true,
 			enumerable: descriptor?.enumerable ?? true,
 		});
+		const host = globalThis as Record<symbol, PropertySnapshot[] | undefined>;
+		(host[RESTORE_LOG] ??= []).push(snapshot);
 		return { ok: true, snapshot };
 	} catch (error) {
 		return { ok: false, reason: `defineProperty 抛错：${error instanceof Error ? error.message : String(error)}` };
@@ -547,7 +562,7 @@ function localizeOptionsArray(
 	return { localized, hooked, skipped, failed };
 }
 
-// ── i18n/catalog.ts ──
+// ── i18n\catalog.ts ──
 /**
  * 词表加载：直接读磁盘（不经 import 缓存），支持 `/zh-cn reload` 热更新。
  *
@@ -1692,7 +1707,7 @@ function formatDoctor(report: DoctorReport): string {
 	return lines.join("\n");
 }
 
-// ── patches/chrome.ts ──
+// ── patches\chrome.ts ──
 /**
  * 界面文案（chrome 面）。
  *
@@ -2826,7 +2841,7 @@ function commandCompleter(live: () => Translator, isActive: () => boolean, sourc
 	return translate((text: string) => completeArguments(text));
 }
 
-// ── patches/commands.ts ──
+// ── patches\commands.ts ──
 /**
  * 斜杠命令说明汉化。
  *
@@ -2843,6 +2858,7 @@ function commandCompleter(live: () => Translator, isActive: () => boolean, sourc
  *
  * 命令名、`value`、`icon`、`usage` 一律不动；每处改写失败都记具体命令名 + 字段。
  */
+
 
 
 interface CommandSpec {
@@ -2985,6 +3001,26 @@ class CommandsPatch {
 		return { names, subNames, dynamic };
 	}
 
+	static englishDescription(key: string, current: string): string {
+		const translated = loadCatalog().catalog.commands[key];
+		// 重载后若仍读到译文，用快照里的英文描述。旧版译文不一定等于当前词表。
+		if (translated !== current && !/[\u4e00-\u9fff]/.test(current)) return current;
+		try {
+			const parsed = JSON.parse(readFileSync(SNAPSHOT_FILE, "utf8")) as {
+				commands?: Array<{ name?: string; description?: string | null; subcommands?: Array<{ name?: string; description?: string | null }> }>;
+			};
+			for (const command of parsed.commands ?? []) {
+				if (command.name === key && typeof command.description === "string") return command.description;
+				for (const sub of command.subcommands ?? []) {
+					if (`${command.name}:${sub.name}` === key && typeof sub.description === "string") return sub.description;
+				}
+			}
+		} catch {
+			return current;
+		}
+		return current;
+	}
+
 	/**
 	 * 在 `apply()` 之前逐条抓下所有命令的英文描述（`name` 与 `name:sub`）。
 	 *
@@ -2994,7 +3030,7 @@ class CommandsPatch {
 		for (const spec of specs()) {
 			if (typeof spec.name !== "string") continue;
 			const description = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
-			if (typeof description === "string" && !sources.has(spec.name)) sources.set(spec.name, description);
+			if (typeof description === "string") sources.set(spec.name, CommandsPatch.englishDescription(spec.name, description));
 			if (!Array.isArray(spec.subcommands)) continue;
 			for (const raw of spec.subcommands) {
 				if (!raw || typeof raw !== "object") continue;
@@ -3002,7 +3038,7 @@ class CommandsPatch {
 				if (typeof sub.name !== "string") continue;
 				const key = `${spec.name}:${sub.name}`;
 				const subDescription = Object.getOwnPropertyDescriptor(sub, "description")?.value ?? sub.description;
-				if (typeof subDescription === "string" && !sources.has(key)) sources.set(key, subDescription);
+				if (typeof subDescription === "string") sources.set(key, CommandsPatch.englishDescription(key, subDescription));
 			}
 		}
 	}
@@ -3011,13 +3047,14 @@ class CommandsPatch {
 	static snapshotSource() {
 		return specs().flatMap(spec => {
 			if (typeof spec.name !== "string") return [];
-			const description = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
+			const rawDescription = Object.getOwnPropertyDescriptor(spec, "description")?.value ?? spec.description;
+			const description = typeof rawDescription === "string" ? CommandsPatch.englishDescription(spec.name, rawDescription) : rawDescription;
 			const subcommands = Array.isArray(spec.subcommands)
 				? spec.subcommands.flatMap(raw => {
 						if (!raw || typeof raw !== "object") return [];
 						const sub = raw as { name?: unknown; description?: unknown };
 						if (typeof sub.name !== "string") return [];
-						return [{ name: sub.name, description: typeof sub.description === "string" ? sub.description : null }];
+						return [{ name: sub.name, description: typeof sub.description === "string" ? CommandsPatch.englishDescription(`${spec.name}:${sub.name}`, sub.description) : null }];
 					})
 				: [];
 			return [
@@ -3237,7 +3274,7 @@ class CommandsPatch {
 	}
 }
 
-// ── patches/settings.ts ──
+// ── patches\settings.ts ──
 /**
  * 设置面板汉化。
  *
@@ -3252,6 +3289,7 @@ class CommandsPatch {
  * 还原时逐字放回；失败时记录具体 key + 字段 + 原因，不静默跳过。
  */
 // 根包的副作用会注册全部设置项；不先加载它，__patches_settings_registry.all() 会返回空数组。
+
 
 
 
@@ -3315,9 +3353,46 @@ const __patches_settings_EMPTY_STATS = (): SettingsStats => ({
  */
 let capturedGroups: string[][] | undefined;
 
+const GROUP_STORE = Symbol.for("omp-zh.group-originals");
+
+function snapshotGroups(): Record<string, string[]> {
+	try {
+		const parsed = JSON.parse(readFileSync(SNAPSHOT_FILE, "utf8")) as { tabs?: { groups?: Record<string, unknown[]> } };
+		const groups = parsed.tabs?.groups ?? {};
+		return Object.fromEntries(
+			Object.entries(groups).map(([tab, list]) => [tab, Array.isArray(list) ? list.map(item => String(item)) : []]),
+		);
+	} catch {
+		return {};
+	}
+}
+
 /** 在 apply 之前调用：把每个分组的英文标题抄下来（只认字符串槽位）。 */
 function captureGroups(): void {
-	capturedGroups = Object.values(__patches_settings_defs.TAB_GROUPS ?? {}).map(list => (Array.isArray(list) ? list.map((item: unknown) => String(item)) : []));
+	const groups = loadCatalog().catalog.groups;
+	const reverse = new Map<string, string>();
+	for (const [en, zh] of Object.entries(groups)) {
+		if (zh !== en) reverse.set(zh, en);
+	}
+	const baseline = snapshotGroups();
+	const snapshot = Object.entries(__patches_settings_defs.TAB_GROUPS ?? {}).map(([tab, list]) => {
+		if (!Array.isArray(list)) return [];
+		const baselineList = baseline[tab] ?? [];
+		return list.map((item: unknown, index: number) => {
+			const name = String(item);
+			// 词表键是英文。已经是英文就原样保留。
+			if (groups[name] !== undefined) return name;
+			// 上一轮译文还挂在槽位上时，先按当前词表反查。
+			const recovered = reverse.get(name);
+			if (recovered) return recovered;
+			// 旧版译文可能已经不在当前词表里，例如「事后回顾」。同槽位的快照仍是英文原文。
+			if (/[\u4e00-\u9fff]/.test(name) && baselineList.length === list.length) return baselineList[index] ?? name;
+			return name;
+		});
+	});
+	// 恢复后的快照已经是英文。直接覆盖，避免把上一轮误抓的中文分组名留下来。
+	(globalThis as Record<symbol, string[][] | undefined>)[GROUP_STORE] = snapshot;
+	capturedGroups = snapshot;
 }
 
 /** 分组槽位的英文原文；没捕获过就返回当前读取值。 */
@@ -3569,8 +3644,8 @@ class SettingsPatch {
 					continue;
 				}
 				for (let i = 0; i < list.length; i++) {
-					const en = list[i];
-					if (typeof en !== "string") continue;
+					const en = originalGroup(list, i);
+					if (en.length === 0) continue;
 					const key = `TAB_GROUPS:${tab}:${i}`;
 					if (!sources.has(key)) sources.set(key, en);
 					if (setGroup(list, String(i), () => translator.group(key, sources.get(key)!) ?? sources.get(key)!, `TAB_GROUPS.${tab}[${i}]`, key)) {
@@ -3987,7 +4062,20 @@ function applyFace(name: "settings" | "commands"): void {
 	}
 }
 
+function recaptureUpstream(): void {
+	// 先还原上一轮 getter，再抓英文原文。doctor 和 reload 都走这里，避免把译文当成上游缺词。
+	restoreRememberedPatches();
+	revertFaces();
+	// 上一轮若把译文写进 sources，首见即存会一直沿用。重抓前清空。
+	runtime.sources.clear();
+	captureGroups();
+	CommandsPatch.captureDescriptions(runtime.sources);
+	refreshUpstream();
+}
+
 function applyAll(): void {
+	// 重载后本实例没有上一轮的还原点，先按进程级日志把宿主属性恢复成英文。
+	restoreRememberedPatches();
 	revertFaces();
 	if (scopeIncludes(runtime.config, "settings")) applyFace("settings");
 	if (scopeIncludes(runtime.config, "commands")) applyFace("commands");
@@ -4186,6 +4274,7 @@ async function handleCommand(args: string, ctx: ExtensionContextLike): Promise<v
 		}
 		case "reload":
 			refreshCatalog();
+			recaptureUpstream();
 			applyAll();
 			installChrome(ctx);
 			installCompletion(ctx);
@@ -4200,6 +4289,12 @@ async function handleCommand(args: string, ctx: ExtensionContextLike): Promise<v
 			message += persistConfig();
 			break;
 		case "doctor":
+			recaptureUpstream();
+			if (runtime.config.enabled) {
+				applyAll();
+				installChrome(ctx);
+				installCompletion(ctx);
+			}
 			message = doctorText();
 			if (runtime.diagnostics.errors > 0) level = "error";
 			break;
@@ -4248,6 +4343,8 @@ function ompZh(pi: ExtensionApiLike): void {
 	// 后一半（TUI 快照 `BUILTIN_SLASH_COMMANDS`）必须在这里装：宿主把命令清单物化成快照的动作
 	 // 就在加载期，晚一步 `/` 补全与内联提示就永远是英文。
 	refreshCatalog();
+	// 重载时上一轮的 getter 还在。先还原，再抓命令英文描述。
+	restoreRememberedPatches();
 	const bootSources = new Map<string, string>();
 	CommandsPatch.captureDescriptions(bootSources);
 	// 没开就用英文原文当“译文”：getter 也装上，`/zh-cn on` 之后下一次读立刻变中文。
@@ -4278,10 +4375,7 @@ function ompZh(pi: ExtensionApiLike): void {
 		runtime.agentDir = contextAgentDir(ctx) ?? runtime.agentDir;
 		// 顺序要紧：先还原上一轮改动（入口可能被重复执行，属性上还挂着 getter），
 		// 再抓干净的英文上游清单，最后才按配置应用。反过来抓到的就是上一轮的译文。
-		revertFaces();
-		captureGroups();
-		CommandsPatch.captureDescriptions(runtime.sources);
-		refreshUpstream();
+		recaptureUpstream();
 		resetSnapshotCache();
 		const snapshot = loadSnapshot(runtime.diagnostics, runtime.upstream);
 		runtime.pendingSnapshot = snapshot.pending ?? null;

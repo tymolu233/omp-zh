@@ -3,6 +3,7 @@ import {
 	emptyCatalog,
 	patchProperty,
 	restoreProperty,
+	restoreRememberedPatches,
 	stripAnsi,
 	Translator,
 	visibleSpan,
@@ -206,5 +207,14 @@ describe("描述符快照", () => {
 		expect(outcome.ok).toBe(false);
 		if (!outcome.ok) expect(outcome.reason).toContain("不可写");
 		expect(frozen).toHaveProperty("label", "Frozen");
+	});
+
+	test("重载后仍能还原上一轮装上的 getter", () => {
+		const target = { label: "Bash" };
+		const outcome = patchProperty(target, "label", () => "Bash 工具");
+		expect(outcome.ok).toBe(true);
+		expect(target.label).toBe("Bash 工具");
+		restoreRememberedPatches();
+		expect(target.label).toBe("Bash");
 	});
 });

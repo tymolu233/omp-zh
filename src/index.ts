@@ -19,7 +19,7 @@ import * as root from "@oh-my-pi/pi-coding-agent";
 import { dirname, join } from "node:path";
 import { assertLayout, type LayoutCheck, loadCatalog } from "./i18n/catalog";
 import { bundledSnapshotVersion, handleVersionLag } from "./auto-upgrade";
-import { type Catalog, emptyCatalog, Translator } from "./i18n/engine";
+import { type Catalog, emptyCatalog, restoreRememberedPatches, Translator } from "./i18n/engine";
 import { Diagnostics, formatDiagnostics } from "./diagnostics";
 import { flushPendingSnapshot, formatDoctor, loadSnapshot, resetSnapshotCache, runDoctor, type DoctorReport, type UpstreamLists } from "./doctor";
 import { ChromePatch, createCompletionFactory, type ChromeStats, type InputHook, type UiLike } from "./patches/chrome";
@@ -277,7 +277,20 @@ function applyFace(name: "settings" | "commands"): void {
 	}
 }
 
+function recaptureUpstream(): void {
+	// 先还原上一轮 getter，再抓英文原文。doctor 和 reload 都走这里，避免把译文当成上游缺词。
+	restoreRememberedPatches();
+	revertFaces();
+	// 上一轮若把译文写进 sources，首见即存会一直沿用。重抓前清空。
+	runtime.sources.clear();
+	captureGroups();
+	CommandsPatch.captureDescriptions(runtime.sources);
+	refreshUpstream();
+}
+
 function applyAll(): void {
+	// 重载后本实例没有上一轮的还原点，先按进程级日志把宿主属性恢复成英文。
+	restoreRememberedPatches();
 	revertFaces();
 	if (scopeIncludes(runtime.config, "settings")) applyFace("settings");
 	if (scopeIncludes(runtime.config, "commands")) applyFace("commands");
@@ -476,6 +489,7 @@ async function handleCommand(args: string, ctx: ExtensionContextLike): Promise<v
 		}
 		case "reload":
 			refreshCatalog();
+			recaptureUpstream();
 			applyAll();
 			installChrome(ctx);
 			installCompletion(ctx);
@@ -490,6 +504,12 @@ async function handleCommand(args: string, ctx: ExtensionContextLike): Promise<v
 			message += persistConfig();
 			break;
 		case "doctor":
+			recaptureUpstream();
+			if (runtime.config.enabled) {
+				applyAll();
+				installChrome(ctx);
+				installCompletion(ctx);
+			}
 			message = doctorText();
 			if (runtime.diagnostics.errors > 0) level = "error";
 			break;
@@ -538,6 +558,8 @@ export default function ompZh(pi: ExtensionApiLike): void {
 	// 后一半（TUI 快照 `BUILTIN_SLASH_COMMANDS`）必须在这里装：宿主把命令清单物化成快照的动作
 	 // 就在加载期，晚一步 `/` 补全与内联提示就永远是英文。
 	refreshCatalog();
+	// 重载时上一轮的 getter 还在。先还原，再抓命令英文描述。
+	restoreRememberedPatches();
 	const bootSources = new Map<string, string>();
 	CommandsPatch.captureDescriptions(bootSources);
 	// 没开就用英文原文当“译文”：getter 也装上，`/zh-cn on` 之后下一次读立刻变中文。
@@ -568,10 +590,7 @@ export default function ompZh(pi: ExtensionApiLike): void {
 		runtime.agentDir = contextAgentDir(ctx) ?? runtime.agentDir;
 		// 顺序要紧：先还原上一轮改动（入口可能被重复执行，属性上还挂着 getter），
 		// 再抓干净的英文上游清单，最后才按配置应用。反过来抓到的就是上一轮的译文。
-		revertFaces();
-		captureGroups();
-		CommandsPatch.captureDescriptions(runtime.sources);
-		refreshUpstream();
+		recaptureUpstream();
 		resetSnapshotCache();
 		const snapshot = loadSnapshot(runtime.diagnostics, runtime.upstream);
 		runtime.pendingSnapshot = snapshot.pending ?? null;
