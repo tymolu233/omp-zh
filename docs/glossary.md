@@ -55,7 +55,14 @@
 | follow-up | 后续消息 | |
 | aside | 旁注 | |
 | plan mode | 计划模式 | 模式名不译时保留原词 |
-| vibe mode | 随性模式 | |
+| vibe mode | Vibe 模式 | 模式名保留原文 |
+| prewalk | Prewalk | 功能名不译 |
+| tiny model | 轻量模型 | |
+| magic keywords | 特殊关键词 | |
+| judge | 评判模型 | |
+| thinking level | 思考等级 | |
+| note（顾问） | 批注 | |
+| note（上下文管理） | 笔记 | |
 | precise mode | 精确模式 | |
 | goal mode | 目标模式 | |
 | loop mode | 循环模式 | |

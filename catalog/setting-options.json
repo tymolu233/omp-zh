@@ -18,7 +18,7 @@
 			"description": "疑虑与阻碍项会让运行继续。默认。"
 		},
 		"nit": {
-			"description": "每条备注都会让运行继续。"
+			"description": "每条批注都会让运行继续。"
 		}
 	},
 	"advisor.immuneTurns": {
@@ -165,13 +165,13 @@
 			"description": "当活动路由支持时，使用提供方原生的服务器压缩（OpenAI Responses 压缩、Anthropic 压缩测试版，包括在 Bedrock 上）"
 		},
 		"shake": {
-			"description": "就地逐步压缩并省略可恢复的大体积内容，无需调用大语言模型"
+			"description": "就地逐步压缩，并省略可恢复的大块内容，不调用 LLM"
 		},
 		"smolscan": {
 			"description": "让 @smol 模型扫描轮次索引，原样标记关键轮次，并给出有依据的摘要"
 		},
 		"snapcompact": {
-			"description": "将历史归档到活动视觉模型可读回的密集位图图像上；不调用大语言模型"
+			"description": "把历史归档成当前视觉模型能读回的密集位图；不调用 LLM"
 		},
 		"soft": {
 			"description": "使用压缩模型就地总结，而不使用服务器压缩"
@@ -218,7 +218,7 @@
 			"description": "接近上下文上限"
 		},
 		"default": {
-			"description": "窗口减去其预留量，最多 690K 个词元"
+			"description": "窗口减去预留量，最多 690K token"
 		}
 	},
 	"compaction.thresholdTokens": {
@@ -447,7 +447,7 @@
 	},
 	"features.yieldToAsk": {
 		"auto": {
-			"description": "当原生评判器可用时启用（默认）"
+			"description": "原生评判模型可用时启用（默认）"
 		},
 		"off": {
 			"description": "已禁用"
@@ -681,7 +681,7 @@
 			"description": "macOS clonefile 重链接（APFS）"
 		},
 		"auto": {
-			"description": "隔离的子代理和 `/wt` 在发现 ovnfs 时使用 ovnfs 检出；否则（以及其他工作树）由 PAL 选择最佳可用后端"
+			"description": "发现 ovnfs 时，隔离的 Subagent 和 `/wt` 使用 ovnfs 检出；否则（以及其他工作树）由 PAL 选择最佳可用后端"
 		},
 		"block-clone": {
 			"description": "Windows FSCTL_DUPLICATE_EXTENTS_TO_FILE（ReFS / Dev Drive）"
@@ -820,7 +820,7 @@
 			"description": "不过滤；注入每一条回忆到的记忆"
 		},
 		"on": {
-			"description": "使用评判角色解析出的任意模型进行过滤；设备端评判器可能只来得及回答部分记忆"
+			"description": "用评判角色解析出的任意模型过滤；设备端评判模型可能只来得及判断部分记忆"
 		}
 	},
 	"mnemopi.scoping": {
@@ -892,7 +892,7 @@
 	},
 	"prewalk.auto": {
 		"escalate": {
-			"description": "类似 On，但会先在 Prewalk 规划模型（prewalk.from）上规划：一个有把握前置加载的任务会在设置前迁移到该规划模型，并从该模型交接；下一个任务会回到这个任务开始的位置。当规划模型已经激活时，这一项等同于 On，只是 '@initial' 届时没有可交还的对象"
+			"description": "类似开启，但会先在 Prewalk 规划模型（prewalk.from）上规划：有把握需要前置推理的任务，会在开始前迁到该规划模型，并从那里交接；下一个任务回到本次任务开始的位置。规划模型已经是当前模型时，这一项等同于开启，只是 '@initial' 这时没有可交还的对象"
 		},
 		"off": {
 			"description": "从不为 prewalk 分类提示词"
@@ -1174,7 +1174,7 @@
 			"description": "始终选择下一个符合条件的已配置回退"
 		},
 		"confirm": {
-			"description": "在确认前，交互会话保持在主模型上；后台代理自动回退"
+			"description": "在确认前，交互会话保持在主模型上；后台 Agent 自动回退"
 		},
 		"fail-closed": {
 			"description": "不消耗预留配额，也不选择回退"
@@ -1316,7 +1316,7 @@
 			"description": "用户定义的分段"
 		},
 		"default": {
-			"description": "模型、路径、git、上下文、令牌、费用"
+			"description": "模型、路径、git、上下文、token、费用"
 		},
 		"full": {
 			"description": "所有分段，包括时间"
@@ -1444,7 +1444,7 @@
 			"description": "任何任务运行期间，拒绝每一次轮次结束：每次都会提醒 Subagent 等待其任务或取消它们"
 		},
 		"handoff": {
-			"description": "立即返回结果；其正在运行的 bash 任务移交给父级，父级会收到它们的结果以及一条指明它们的通知。Eval 单元、子 Agent 以及隔离运行的任务仍会使 Subagent 等待，直到它们完成。"
+			"description": "立即返回结果。它仍在运行的 bash 任务交给父级，父级会收到这些结果，以及一条点名这些任务的通知。Eval 单元、下级 Subagent 和隔离运行的任务仍会让当前 Subagent 等到它们结束。"
 		}
 	},
 	"task.perCallModel": {
@@ -1687,28 +1687,28 @@
 			"description": "禁用；仅截断尾部"
 		},
 		"1": {
-			"description": "~250 词元"
+			"description": "~250 token"
 		},
 		"5": {
-			"description": "~1.25K 词元"
+			"description": "~1.25K token"
 		},
 		"10": {
-			"description": "~2.5K 词元"
+			"description": "~2.5K token"
 		},
 		"20": {
-			"description": "默认；~5K 词元"
+			"description": "默认；~5K token"
 		},
 		"50": {
-			"description": "~12.5K 词元"
+			"description": "~12.5K token"
 		},
 		"100": {
-			"description": "~25K 词元"
+			"description": "~25K token"
 		},
 		"200": {
-			"description": "~50K 词元"
+			"description": "~50K token"
 		},
 		"2.5": {
-			"description": "~625 词元"
+			"description": "~625 token"
 		}
 	},
 	"tools.artifactMaxBytes": {
@@ -1751,7 +1751,7 @@
 			"description": "~125K 个 token"
 		},
 		"1000": {
-			"description": "~250K 词元"
+			"description": "~250K token"
 		},
 		"2.5": {
 			"description": "~625 个 token"
@@ -1759,51 +1759,51 @@
 	},
 	"tools.artifactTailBytes": {
 		"1": {
-			"description": "~250 词元"
+			"description": "~250 token"
 		},
 		"5": {
-			"description": "~1.25K 词元"
+			"description": "~1.25K token"
 		},
 		"10": {
-			"description": "~2.5K 词元"
+			"description": "~2.5K token"
 		},
 		"20": {
-			"description": "默认；~5K 词元"
+			"description": "默认；~5K token"
 		},
 		"50": {
-			"description": "~12.5K 词元"
+			"description": "~12.5K token"
 		},
 		"100": {
-			"description": "~25K 词元"
+			"description": "~25K token"
 		},
 		"200": {
-			"description": "~50K 词元"
+			"description": "~50K token"
 		},
 		"2.5": {
-			"description": "~625 词元"
+			"description": "~625 token"
 		}
 	},
 	"tools.artifactTailLines": {
 		"50": {
-			"description": "~250 词元"
+			"description": "~250 token"
 		},
 		"100": {
-			"description": "~500 词元"
+			"description": "~500 token"
 		},
 		"250": {
-			"description": "~1.25K 词元"
+			"description": "~1.25K token"
 		},
 		"500": {
-			"description": "默认；~2.5K 词元"
+			"description": "默认；~2.5K token"
 		},
 		"1000": {
-			"description": "~5K 词元"
+			"description": "~5K token"
 		},
 		"2000": {
-			"description": "~10K 词元"
+			"description": "~10K token"
 		},
 		"5000": {
-			"description": "~25K 词元"
+			"description": "~25K token"
 		}
 	},
 	"tools.commandDocs": {

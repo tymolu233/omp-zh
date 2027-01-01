@@ -2,7 +2,7 @@
 
 > 个人自用项目，由 AI Agent 制作与维护，按个人使用节奏随 `omp` 版本更新。
 
-[oh-my-pi](https://github.com/can1357/oh-my-pi)（`omp`）**19.9.1** 的简体中文汉化插件，Fork 自 [Krimoire/omp-zh](https://github.com/Krimoire/omp-zh)。仅翻译界面文案，不改官方二进制、配置键名、命令名或模型输出，运行时零网络请求。
+[oh-my-pi](https://github.com/can1357/oh-my-pi)（`omp`）**19.9.1** 的简体中文汉化插件。本仓库是 [xiyingruyi/omp-zh](https://github.com/xiyingruyi/omp-zh) 的 fork，上游又 Fork 自 [Krimoire/omp-zh](https://github.com/Krimoire/omp-zh)。仅翻译界面文案，不改官方二进制、配置键名、命令名或模型输出，运行时零网络请求。
 
 ## 安装与更新
 
@@ -10,20 +10,20 @@
 
 ```bash
 # 添加插件目录（一次性）
-omp plugin marketplace add xiyingruyi/omp-zh
+omp plugin marketplace add tymolu233/omp-zh
 
 # 安装
-omp plugin install omp-zh@xiyingruyi
+omp plugin install omp-zh@tymolu233
 
 # 更新：先刷新本机缓存的插件目录与仓库克隆，再升级（缺 `update` 这一步只会重装旧缓存）
-omp plugin marketplace update xiyingruyi
-omp plugin upgrade omp-zh@xiyingruyi
+omp plugin marketplace update tymolu233
+omp plugin upgrade omp-zh@tymolu233
 
 # 卸载
-omp plugin uninstall omp-zh@xiyingruyi
+omp plugin uninstall omp-zh@tymolu233
 ```
 
-TUI 内等价路径：先执行 `/marketplace update`（或 `/marketplace update xiyingruyi`），再执行 `/marketplace upgrade omp-zh@xiyingruyi`；或打开 `/marketplace` 选中已安装的 `omp-zh` 重装（同样只读本机缓存，不会刷新远程仓库）。
+TUI 内等价路径：先执行 `/marketplace update`（或 `/marketplace update tymolu233`），再执行 `/marketplace upgrade omp-zh@tymolu233`；或打开 `/marketplace` 选中已安装的 `omp-zh` 重装（同样只读本机缓存，不会刷新远程仓库）。
 
 全自动更新：在设置里把 `marketplace.autoUpdate` 设为 `auto`（默认 `notify` 仅提示）。启动时只自动刷新超过 24 小时未更新的目录缓存，检查到版本号递增即自动安装，下次启动生效。
 

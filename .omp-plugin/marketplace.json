@@ -1,18 +1,18 @@
 {
-  "name": "xiyingruyi",
+  "name": "tymolu233",
   "owner": {
-    "name": "xiyingruyi",
-    "url": "https://github.com/xiyingruyi"
+    "name": "tymolu233",
+    "url": "https://github.com/tymolu233"
   },
   "metadata": {
-    "description": "xiyingruyi 自用 omp 插件目录"
+    "description": "tymolu233 的 omp 中文汉化插件目录"
   },
   "plugins": [
     {
       "name": "omp-zh",
       "description": "oh-my-pi（omp）简体中文汉化扩展（设置面板、斜杠命令说明、补全说明、界面文案）",
       "source": "./",
-      "homepage": "https://github.com/xiyingruyi/omp-zh",
+      "homepage": "https://github.com/tymolu233/omp-zh",
       "license": "MIT",
       "category": "localization"
     }

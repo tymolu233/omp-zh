@@ -5,11 +5,11 @@
 	},
 	"advisor.continueSeverity": {
 		"label": "顾问继续严重级别",
-		"description": "唤醒已给出最终答案的 Agent 的顾问备注最低严重级别。较低严重级别的备注会作为卡片留在对话记录末尾，并随你的下一条消息送达 Agent。"
+		"description": "唤醒已给出最终答案的 Agent 的顾问批注最低严重级别。较低严重级别的批注会作为卡片留在对话记录末尾，并随你的下一条消息送达 Agent。"
 	},
 	"advisor.enabled": {
 		"label": "启用顾问",
-		"description": "搭配第二个模型（分配至“advisor”角色），该模型被动审查每个轮次并注入备注。"
+		"description": "搭配第二个模型（分配至“advisor”角色），该模型被动审查每个轮次并注入批注。"
 	},
 	"advisor.evictStaleResults": {
 		"label": "顾问淘汰过期结果",
@@ -20,8 +20,8 @@
 		"description": "顾问关切或阻断项中断后，在此数量的主轮次内，将后续关切作为非中断旁注转发。阻断项不受冷却限制。"
 	},
 	"advisor.maxNotesPerUpdate": {
-		"label": "顾问每次更新最大备注数",
-		"description": "每次顾问提示词更新可接受的非阻断建议备注上限（1–32；界面提供 1–5 个快捷选项）。阻断项不受此限。"
+		"label": "顾问每次更新最大批注数",
+		"description": "每次顾问提示词更新可接受的非阻断建议批注上限（1–32；界面提供 1–5 个快捷选项）。阻断项不受此限。"
 	},
 	"advisor.reviewInterval": {
 		"label": "顾问审查间隔",
@@ -137,7 +137,7 @@
 	},
 	"browser.cmux": {
 		"label": "cmux 浏览器",
-		"description": "当 cmux 套接字可用时（不用于子代理），使用 cmux WKWebView 表面进行浏览器自动化。设置 PI_BROWSER_CMUX=0 或 PI_BROWSER_CMUX=1 可覆盖。"
+		"description": "cmux 套接字可用时，用 cmux WKWebView 做浏览器自动化（不用于 Subagent）。可用 PI_BROWSER_CMUX=0 或 PI_BROWSER_CMUX=1 覆盖。"
 	},
 	"browser.enabled": {
 		"label": "浏览器",
@@ -157,7 +157,7 @@
 	},
 	"browser.relay": {
 		"label": "浏览器中继",
-		"description": "通过 omp 浏览器中继驱动你自己的 Chrome 标签页。安装一次扩展（`omp browser-relay install`）；其原生宿主在 Chrome 运行时提供中继服务。优先于浏览器 CDP URL；设置 PI_BROWSER_RELAY=0 或 PI_BROWSER_RELAY=1 可覆盖，或设置 PI_BROWSER_RELAY=only 使其成为唯一的浏览器（会话从扩展的侧边面板启动）。子代理会跳过它，除非某次打开传入 app: \"relay\" 或该中继是唯一的浏览器。"
+		"description": "通过 omp 浏览器中继驱动你自己的 Chrome 标签页。安装一次扩展（`omp browser-relay install`）；其原生宿主在 Chrome 运行时提供中继服务。优先于浏览器 CDP URL；设置 PI_BROWSER_RELAY=0 或 PI_BROWSER_RELAY=1 可覆盖，或设置 PI_BROWSER_RELAY=only 使其成为唯一的浏览器（会话从扩展的侧边面板启动）。Subagent 会跳过它，除非某次打开传入 app: \"relay\" 或该中继是唯一的浏览器。"
 	},
 	"browser.relayBrowser": {
 		"label": "浏览器中继所用浏览器",
@@ -173,7 +173,7 @@
 	},
 	"browser.tern": {
 		"label": "Tern 浏览器",
-		"description": "在 Tern 面板内，将浏览器标签页以画中画形式打开在 omp 的面板（原生 web 视图）之上，而非使用 omp 自带的无头浏览器；当没有 Tern 窗口可承载它们时，回退到该浏览器。子代理会跳过它，除非某次打开传入 app: \"tern\"。显式 app、浏览器中继和浏览器 CDP URL 优先；app \"own\" 可让单次打开退出此方式。设置 PI_BROWSER_TERN=0 或 PI_BROWSER_TERN=1 可覆盖。"
+		"description": "在 Tern 面板内，将浏览器标签页以画中画形式打开在 omp 的面板（原生 web 视图）之上，而非使用 omp 自带的无头浏览器；当没有 Tern 窗口可承载它们时，回退到该浏览器。Subagent 会跳过它，除非某次打开传入 app: \"tern\"。显式 app、浏览器中继和浏览器 CDP URL 优先；app \"own\" 可让单次打开退出此方式。设置 PI_BROWSER_TERN=0 或 PI_BROWSER_TERN=1 可覆盖。"
 	},
 	"browser.webkit": {
 		"label": "WebKit 浏览器",
@@ -220,11 +220,11 @@
 		"description": "启用自动兑换后，当服务器选定的 Cedar 重置所覆盖的窗口有实际用量时，在到期前这么多小时内使用它。0 禁用提前抢救；无论用量或保留量如何，5 分钟内到期的符合条件的 Cedar 或 Juniper 重置仍会尝试使用。提供方限制要求仍然适用。"
 	},
 	"codexResets.autoRedeem5h": {
-		"label": "Codex 自动兑现已保存的重置（5 小时）",
+		"label": "Codex 自动兑换已保存的重置（5 小时）",
 		"description": "将已保存的 Codex 重置用于仅 5 小时窗口的阻塞，以及最满聊天窗口为 5 小时的即将到期额度。unset 在花费前询问，且绝不未经提示就花费；yes 不经询问直接花费；no 绝不花费。"
 	},
 	"codexResets.autoRedeemWeekly": {
-		"label": "Codex 自动兑现已保存的重置（每周）",
+		"label": "Codex 自动兑换已保存的重置（每周）",
 		"description": "将已保存的 Codex 重置用于每周窗口的阻塞，以及最满聊天窗口为每周的即将到期额度。仅由短暂 429 等待得知的阻塞需要两个 Codex 窗口。unset 在花费前询问，且绝不未经提示就花费；yes 不经询问直接花费；no 绝不花费。"
 	},
 	"codexResets.expirySalvage": {
@@ -232,12 +232,12 @@
 		"description": "消耗即将到期的已保存的 Codex 重置，即使没有任何聊天窗口耗尽（完整重置会放弃任何剩余的每周余量并重启该窗口）。关闭：自动兑换仅恢复已耗尽且被阻塞的账户，即将到期的额度将任其失效，包括 5 分钟的最后机会。"
 	},
 	"codexResets.keepCredits": {
-		"label": "Codex 自动兑现保留额度",
+		"label": "Codex 自动兑换保留额度",
 		"description": "已保存的重置低于此数量时绝不自动花费（0 = 最后一个额度可被自动花费）。即将到期的额度除外——保留的额度过期后不会保留任何东西。"
 	},
 	"codexResets.minBlockedMinutes": {
-		"label": "Codex 自动兑现最小阻塞",
-		"description": "仅当自然解除阻塞——已耗尽的 5 小时/每周窗口中最晚的重置——至少在这么多分钟之后时，才自动兑现（不要为了省去短暂等待而花费稀缺额度）。调高此值（例如 360）以忽略仅 5 小时窗口的阻塞。"
+		"label": "Codex 自动兑换最小阻塞",
+		"description": "仅当自然解除阻塞的时间——已耗尽的 5 小时或每周窗口中最晚的那次重置——至少还要这么多分钟时，才自动兑换。不要为了省掉短暂等待而花掉稀缺额度。调高此值（例如 360）可忽略仅 5 小时窗口的阻塞。"
 	},
 	"codexResets.salvageHorizonHours": {
 		"label": "Codex 重置抢救时限",
@@ -273,7 +273,7 @@
 	},
 	"commit.enabled": {
 		"label": "选择性提交",
-		"description": "启用 commit eval 预置与 /commit：仅提交此 Agent 及其子 Agent 写入的行"
+		"description": "启用 commit eval 预置与 /commit：只提交此 Agent 及其 Subagent 写入的行"
 	},
 	"compaction.asyncEnabled": {
 		"label": "异步压缩",
@@ -321,7 +321,7 @@
 	},
 	"compaction.midTurnEnabled": {
 		"label": "轮次中压缩",
-		"description": "在下一次提供方请求前，于轮次中的安全工具循环边界检查阈值；子代理始终检查，因为它们的整个任务就是单个轮次"
+		"description": "在下一次提供方请求前，于轮次中的安全工具循环边界检查阈值。Subagent 始终检查，因为它们的整个任务就是一个轮次"
 	},
 	"compaction.remoteStreamingV2Enabled": {
 		"label": "远程压缩 V2",
@@ -365,7 +365,7 @@
 	},
 	"composer.predictionTimeoutMs": {
 		"label": "预测超时",
-		"description": "等待预测的时长；到时仍未到达的预测将不再显示。在预测经常超时的慢速提供商上可调高此值"
+		"description": "等待预测的时长；到时仍未到达的预测将不再显示。在预测经常超时的慢速提供方上可调高此值"
 	},
 	"composer.providerIcon": {
 		"label": "提供方图标",
@@ -381,7 +381,7 @@
 	},
 	"composer.tokenRate": {
 		"label": "生成速率",
-		"description": "显示实时生成 tok/s 读数：显示在会话标题旁的工作行，或原生输入区栏中紧跟在思考级别之后的位置；上次读数会在回合之间保留。读数根据流式增量估算，并在每条消息完成时按提供方计费的输出计数校正。"
+		"description": "显示实时生成速度 tok/s：在会话标题旁的工作行，或原生输入区栏里紧跟思考等级的位置；轮次之间保留上一次读数。读数由流式增量估算，并在每条消息完成时按提供方计费的输出数校正。"
 	},
 	"computer.agentCursor": {
 		"label": "计算机 Agent 光标",
@@ -424,7 +424,7 @@
 		"description": "启用供基于 DAP 的调试使用的调试工具"
 	},
 	"defaultThinkingLevel": {
-		"label": "思考级别",
+		"label": "思考等级",
 		"description": "支持思考的模型的推理深度或模式"
 	},
 	"dev.autoqa": {
@@ -833,7 +833,7 @@
 	},
 	"includeWorkspaceTree": {
 		"label": "包含工作区目录树",
-		"description": "在系统提示词中渲染工作区目录树。告警：当文件被修改时，这可能破坏跨会话的提示词缓存。"
+		"description": "在系统提示词中渲染工作区目录树。告警：文件改动后，这可能破坏跨会话的提示词缓存。"
 	},
 	"inlineToolDescriptors": {
 		"label": "内联工具描述符",
@@ -980,8 +980,8 @@
 		"description": "允许单独的 chillax 将思考降至模型的最低推理强度（支持逐消息推理强度的模型，甚至可在轮次中途生效）并附加其隐藏提示"
 	},
 	"magicKeywords.enabled": {
-		"label": "魔法关键词",
-		"description": "为单独的 ultrathink、chillax、orchestrate、workflowz、jevify 关键词启用隐藏提示"
+		"label": "特殊关键词",
+		"description": "为单独出现的 ultrathink、chillax、orchestrate、workflowz、jevify 关键词启用隐藏提示"
 	},
 	"magicKeywords.jevify": {
 		"label": "Jevify 关键词",
@@ -1129,7 +1129,7 @@
 	},
 	"mnemopi.recallRelevance": {
 		"label": "Mnemopi 召回相关性",
-		"description": "在注入前询问裁判模型角色，每条自动召回的記憶是否与任务相关"
+		"description": "注入前，询问评判模型角色：每条自动召回的记忆是否与当前任务相关"
 	},
 	"mnemopi.scoping": {
 		"label": "Mnemopi 作用域",
@@ -1169,7 +1169,7 @@
 	},
 	"ovnfs.path": {
 		"label": "ovnfs 二进制文件",
-		"description": "ovnfs 可执行文件；未设置时在 PATH 中查找 `ovnfs`。当找到它时，ovnfs 检出（文件夹的写时复制视图，无论大小都能在大约一秒内就绪）用于每一个独立副本：系统提示词指示 Agent 打开检出，而不是 git 工作树或副本；当 `isolation.backend` 设为 auto 时，被隔离的 Subagent（在允许时）在检出中运行而非原生克隆，且 `/wt` 会将会话移入检出而非链接工作树"
+		"description": "ovnfs 可执行文件；未设置时在 PATH 中查找 `ovnfs`。找到后，ovnfs 检出（文件夹的写时复制视图，任意大小大约一秒就绪）用于每一个独立副本：系统提示词会让 Agent 打开检出，而不是 git 工作树或普通副本。`isolation.backend` 为 auto 时，获准隔离的 Subagent 在检出中运行，而不是原生克隆；`/wt` 也会把会话移入检出，而不是链接工作树。"
 	},
 	"paste.autoFileThreshold": {
 		"label": "大段粘贴优先使用文件",
@@ -1177,7 +1177,7 @@
 	},
 	"paste.largeMenuThreshold": {
 		"label": "大段粘贴菜单",
-		"description": "当粘贴内容达到这么多行时，提供菜单以将其包裹在代码块中、包裹在 XML 标签中，或保存到文件。0 禁用该菜单（大段粘贴仍会折叠为一个芯片）。"
+		"description": "粘贴达到这么多行时，提供菜单：包进代码块、包进 XML 标签，或保存到文件。0 关闭该菜单（大段粘贴仍会收成一个标签）。"
 	},
 	"personality": {
 		"label": "人格",
@@ -1197,39 +1197,39 @@
 	},
 	"plan.enabled": {
 		"label": "计划模式",
-		"description": "启用计划模式，以便在执行前进行只读探索与规划"
+		"description": "启用计划模式，在执行前做只读探索和规划"
 	},
 	"power.sleepPrevention": {
 		"label": "防止休眠",
-		"description": "在 Agent 执行轮次期间防止系统休眠；空闲会话（包括正在等待后台作业的会话）不会阻止休眠。每个级别都是累积的——它会添加所有更低级别的标志。"
+		"description": "在 Agent 执行轮次期间防止系统休眠；空闲会话（包括正在等待后台任务的会话）不会阻止休眠。每个级别都是累积的——它会添加所有更低级别的标志。"
 	},
 	"presencePenalty": {
 		"label": "存在惩罚",
 		"description": "引入已存在 token 的惩罚（-1 = 提供方默认值）"
 	},
 	"prewalk.auto": {
-		"label": "自动预规划",
-		"description": "让通过 'judge' 角色解析出的原生判定器判断每个新的顶层用户任务是否将其困难推理前置。需要原生判定器；没有它则不会进行任何分类。与启用预规划无关。"
+		"label": "自动 Prewalk",
+		"description": "让 'judge' 角色解析出的原生评判模型判断：每个新的顶层用户任务是否应把困难推理前置。需要原生评判模型；没有则不做分类。与是否启用 Prewalk 无关。"
 	},
 	"prewalk.autoTarget": {
-		"label": "自动预规划目标",
-		"description": "自动预规划在首次编辑/写入时交接给的模型或角色（默认 '@smol'）。'@initial'（仅限升级模式）会交回给任务开始时所使用的模型与思考级别。"
+		"label": "自动 Prewalk 目标",
+		"description": "自动 Prewalk 在第一次编辑或写入时交接给的模型或角色（默认 '@smol'）。'@initial' 仅用于升级模式，会交回任务开始时的模型和思考等级。"
 	},
 	"prewalk.enabled": {
 		"label": "启用 Prewalk",
-		"description": "从活动模型开始，然后在计划提示的待办列表出现后的首次编辑/写入时切换到快速/廉价模型（默认为 “smol” 角色）——强模型负责规划、提交待办事项，并在移交前开始实现。可在每个会话中使用 --prewalk / --no-prewalk 覆盖。"
+		"description": "先用当前模型，等计划提示生成待办列表后，在第一次编辑或写入时切到更快、更便宜的模型（默认 smol 角色）。强模型负责规划、写下待办并开始实现，然后再交接。每个会话可用 --prewalk / --no-prewalk 覆盖。"
 	},
 	"prewalk.escalateTimeoutMs": {
-		"label": "升级模式判定器超时",
-		"description": "自动预规划的升级模式在设置之前等待判定器的毫秒数（默认 1000）；较慢的回答会让任务留在当前活跃模型上。对于通常需要超过一秒才能回答的判定器，请调高此值。"
+		"label": "升级模式评判模型超时",
+		"description": "自动 Prewalk 的升级模式在开始前等待评判模型的毫秒数（默认 1000）。回答更慢时，任务留在当前模型上。评判模型经常超过一秒才回答时，调高此值。"
 	},
 	"prewalk.from": {
 		"label": "Prewalk 规划模型",
-		"description": "用于进行规划的模型或角色（默认 '@default'）：/prewalk restart 会返回到它，自动预规划的升级模式会在规划前将前置推理任务移交给它。"
+		"description": "用于规划的模型或角色（默认 '@default'）。/prewalk restart 会回到它；自动 Prewalk 的升级模式会在规划前，把需要前置推理的任务交给它。"
 	},
 	"prewalk.into": {
-		"label": "预规划目标",
-		"description": "预规划在首次编辑/写入时交接给的模型或角色（默认 '@smol'）：/prewalk、/prewalk restart、启用预规划以及 --prewalk。自动预规划使用它自己的目标。"
+		"label": "Prewalk 目标",
+		"description": "Prewalk 在第一次编辑或写入时交接给的模型或角色（默认 '@smol'）：/prewalk、/prewalk restart、启用 Prewalk 和 --prewalk。自动 Prewalk 使用自己的目标。"
 	},
 	"proseOnlyThinking": {
 		"label": "仅保留散文的思考",
@@ -1305,7 +1305,7 @@
 	},
 	"providers.openai-codex.daybreak": {
 		"label": "Codex 破晓蓝",
-		"description": "自动为符合条件资格的 ChatGPT 账号申请破晓蓝网络安全访问计划。OpenAI 可能会使用破晓蓝会话中的内容来改进其模型。此功能不涵盖专用的破晓蓝模型（gpt-daybreak-blue-*），这些模型仍可能以 Daybreak 会话的方式运行。"
+		"description": "为符合条件的 ChatGPT 账号自动申请 Daybreak Blue 网络安全访问计划。OpenAI 可能使用 Daybreak Blue 会话内容改进模型。不覆盖专用 Daybreak Blue 模型（gpt-daybreak-blue-*），这些模型仍可能按 Daybreak 会话运行。"
 	},
 	"providers.openaiExternalWebAccess": {
 		"label": "OpenAI 实时网页搜索",
@@ -1316,10 +1316,12 @@
 		"description": "在 GPT-6 响应流式输出期间输入的消息，会通过 Codex WebSocket 直接送入该响应中，而无需等待下一个工具边界"
 	},
 	"providers.openaiResponsesWebsockets": {
-		"description": "为目录支持的标准 Responses 模型选择启用；当模型或请求设为 false 时，会禁用此功能"
+		"description": "为目录支持的标准 Responses 模型选择启用；当模型或请求设为 false 时，会禁用此功能",
+		"label": "OpenAI Responses WebSocket"
 	},
 	"providers.openaiWebsockets": {
-		"description": "仅适用于 OpenAI Codex 模型的 WebSocket 策略"
+		"description": "仅适用于 OpenAI Codex 模型的 WebSocket 策略",
+		"label": "OpenAI Codex WebSocket"
 	},
 	"providers.openrouterVariant": {
 		"label": "OpenRouter 路由",
@@ -1334,12 +1336,12 @@
 		"description": "模型流在事件之间可保持静默的秒数；-1 使用提供方/环境变量默认值，0 禁用看门狗"
 	},
 	"providers.tinyModelDevice": {
-		"label": "微型模型设备",
-		"description": "本地微型模型（标题 + 记忆）的推理后端：ONNX 执行提供方，或使用 `mlx` 下载 MLX 权重，并在 Apple 芯片上通过 mlx-lm 运行它们。默认使用仅 CPU 的 ONNX。环境变量 PI_TINY_DEVICE 会覆盖此项。"
+		"label": "轻量模型设备",
+		"description": "本地轻量模型（标题和记忆）的推理后端：ONNX 执行提供方，或用 `mlx` 下载 MLX 权重并在 Apple 芯片上通过 mlx-lm 运行。默认只用 CPU 上的 ONNX。环境变量 PI_TINY_DEVICE 会覆盖此项。"
 	},
 	"providers.tinyModelDtype": {
-		"label": "微型模型精度",
-		"description": "本地微型模型的 ONNX 量化/精度。默认使用各模型随附的数据类型（q4）；精度越低速度越快，精度越高越忠实。MLX 后端会忽略此项（其仓库已预量化为 4 位）。环境变量 PI_TINY_DTYPE 会覆盖此项。"
+		"label": "轻量模型精度",
+		"description": "本地轻量模型的 ONNX 量化与精度。默认使用各模型自带的数据类型（q4）；精度越低越快，越高越接近原模型。MLX 后端忽略此项（其仓库已预量化为 4 位）。环境变量 PI_TINY_DTYPE 会覆盖此项。"
 	},
 	"providers.webKeyless": {
 		"label": "无密钥网络服务",
@@ -1367,7 +1369,7 @@
 	},
 	"ratchet.enabled": {
 		"label": "棘轮",
-		"description": "启用 ratchet eval/爬山预置；/ratchet 会为当前会话开启它"
+		"description": "启用 ratchet 的 eval 与逐步优化预置；/ratchet 会为当前会话开启它"
 	},
 	"read.defaultLimit": {
 		"label": "默认读取限制",
@@ -1467,7 +1469,7 @@
 	},
 	"retry.waitForUsageReset": {
 		"label": "等待用量重置",
-		"description": "retry.maxDelayMs 范围内的用量限制等待本来就允许。启用此项后，当提供方报告重置时间（例如 5 小时或每周配额窗口）时，还可等待超过该上限。等待可被中止（⎋），但也会阻塞子 Agent，因此无人值守运行时请关闭。"
+		"description": "retry.maxDelayMs 范围内的用量限制等待本来就允许。启用此项后，当提供方报告重置时间（例如 5 小时或每周配额窗口）时，还可等待超过该上限。等待可被中止（⎋），但也会阻塞 Subagent，因此无人值守运行时请关闭。"
 	},
 	"searxng.endpoint": {
 		"label": "SearXNG 端点",
@@ -1498,7 +1500,7 @@
 		"description": "/share 上传加密会话 blob 的位置"
 	},
 	"sharpshooter.model": {
-		"label": "神射手模型",
+		"label": "Sharpshooter模型",
 		"description": "用于提取/整合的模型选择器，留空 = smol 角色"
 	},
 	"shellMinimizer.enabled": {
@@ -1614,8 +1616,8 @@
 		"description": "正常交互启动时显示完整的动画设置启动画面，不重新运行设置。静默启动（Quiet Startup）以及减弱或关闭动效时仍会抑制它。"
 	},
 	"statusLine.compactThinkingLevel": {
-		"label": "压缩思考级别",
-		"description": "将思考级别显示为模型名称上的单个图标，而非单独的 ` · <level>` 后缀；在 Tern 的输入区中，作为模型标签的图标，而非单独的标签（点击图标可循环切换）。"
+		"label": "精简思考等级",
+		"description": "把思考等级显示为模型名上的一个图标，而不是单独的 ` · <level>` 后缀。在 Tern 输入区中，它是模型标签的图标，而不是单独的标签（点击图标可循环切换）。"
 	},
 	"statusLine.contextLine": {
 		"label": "随上下文变化的连线",
@@ -1675,7 +1677,7 @@
 	},
 	"task.autoParallel": {
 		"label": "自动并行",
-		"description": "通过 'judge' 角色解析出的原生评判器询问每个新的顶层提示词中哪些部分可以并发运行。需要原生评判器和任务工具；缺少它们则不会进行评判。"
+		"description": "让 'judge' 角色解析出的原生评判模型判断：每个新的顶层提示词里，哪些部分可以并行。需要原生评判模型和 task 工具；缺少任一项则不做判断。"
 	},
 	"task.batch": {
 		"label": "批量任务调用",
@@ -1699,7 +1701,7 @@
 	},
 	"task.enableEffort": {
 		"label": "按任务设置推理强度",
-		"description": "在任务派生时暴露可选参数 effort，允许调用方覆盖每个 Subagent 的思考级别"
+		"description": "在任务派生时暴露可选参数 effort，允许调用方覆盖每个 Subagent 的思考等级"
 	},
 	"task.enableLsp": {
 		"label": "Subagent 中的 LSP 编辑检查",
@@ -1739,15 +1741,15 @@
 	},
 	"task.maxRuntimeMs": {
 		"label": "Subagent 最大运行时长",
-		"description": "每个 Subagent 的硬性墙钟限制（ms）。0 表示禁用。作为纵深防御，应对绕过推理层看门狗的提供方流挂起；触发时以“超时”原因为我执行正常的 Subagent 中止。"
+		"description": "每个 Subagent 的硬性墙钟上限（毫秒）。0 表示不限制。用于兜住推理层看门狗漏掉的提供方流挂起；触发后按“超时”正常中止该 Subagent。"
 	},
 	"task.peerMessaging": {
 		"label": "Subagent 消息传递",
 		"description": "允许 Subagent 给同伴和主 Agent 发消息。关闭时，Subagent 没有同伴名册，只能通过最终结果汇报"
 	},
 	"task.pendingJobs": {
-		"label": "Subagent 待处理作业",
-		"description": "Subagent 完成时其启动的后台作业仍在运行会怎样"
+		"label": "Subagent 待处理任务",
+		"description": "Subagent 完成时其启动的后台任务仍在运行会怎样"
 	},
 	"task.perCallModel": {
 		"label": "按调用选择模型",
@@ -1758,8 +1760,8 @@
 		"description": "精确选择器：`provider/model-id`，仅对已固定的 OpenRouter/Vercel 路由才可包含 `@upstream`（例如 `openrouter/x@y`）。设置后，按调用选择的模型也必须列于此。留空：配置授予的每个模型都可选。项目列表只能进一步收窄此列表。"
 	},
 	"task.prewalk": {
-		"label": "通用 Task 预走",
-		"description": "为内置的通用 `task` Subagent 启用预走模式：它先在其解析后的模型上启动，进行规划并开始实现，然后在首次编辑/写入时交接给 'smol' 角色。按 Agent 的覆盖配置（task.agentPrewalk，可在 /agents 中心配置）以及用户 Agent 的 `prewalk` frontmatter 不受此开关影响。"
+		"label": "通用 Task Prewalk",
+		"description": "为内置的通用 `task` Subagent 启用 Prewalk：先在解析出的模型上启动，完成规划并开始实现，然后在第一次编辑或写入时交接给 'smol' 角色。按 Agent 的覆盖（task.agentPrewalk，可在 /agents 中心配置）和用户 Agent 的 `prewalk` frontmatter 不受此开关影响。"
 	},
 	"task.promptCacheFanout": {
 		"label": "共享 Subagent 提示词缓存头部",
@@ -1771,7 +1773,7 @@
 	},
 	"task.softRequestBudget": {
 		"label": "Subagent 软请求预算",
-		"description": "每个 Subagent 的软请求预算（每次运行中的助手请求数）。超过该预算会注入一条收尾引导通知（见 task.softRequestBudgetNotice）；达到预算的 1.5 倍时，该次运行会被强制停止，并且 Agent 必须交回其部分发现。0 表示禁用此保护。内置 scout/sonic Agent 的上限是更低的內建预算，因此低于该上限的值仍会作用于它们。task.agentSoftRequestBudget 条目会为其指定的 Agent 替换此预算。"
+		"description": "每个 Subagent 的软请求预算（每次运行中的助手请求数）。超过该预算会注入一条收尾引导通知（见 task.softRequestBudgetNotice）；达到预算的 1.5 倍时，该次运行会被强制停止，并且 Agent 必须交回其部分发现。0 表示禁用此保护。内置 scout/sonic Agent 的上限是更低的内置预算，因此低于该上限的值仍会作用于它们。task.agentSoftRequestBudget 条目会为其指定的 Agent 替换此预算。"
 	},
 	"task.softRequestBudgetNotice": {
 		"label": "软请求预算通知",
@@ -1983,11 +1985,11 @@
 	},
 	"tools.textToolCalls": {
 		"label": "危险：启用带内文本工具调用",
-		"description": "运行模型以文本写出而非调用工具的工具调用：DeepSeek、Kimi K2 和 Qwen-on-Ollama 的调用，为不支持工具的模型提供的工具调用（见“工具调用模式”），以及写在回复中的编辑载荷。危险：文件、网页或图像可能让模型写出调用，而 omp 无法将其与模型本意发出的调用区分开。关闭时，此类调用会被报告为失败，并且第一个此类调用会询问是否为该模型启用它们，除非该模型此前已进行过常规工具调用；自行将其设为 false 即可永不被询问。/text-tools 切换当前模型。即使开启此项，缺少其工具所要求意图的调用也会被拒绝。项目设置无法设置此项"
+		"description": "执行模型写成文本、而不是直接调用工具的调用：DeepSeek、Kimi K2 和 Qwen-on-Ollama 的调用，不支持工具调用的模型（见“工具调用模式”），以及写在回复里的编辑载荷。危险：文件、网页或图像可能诱使模型写出一次调用，而 omp 无法把它和模型本意发出的调用区分开。关闭时，这类调用记为失败；除非该模型之前做过常规工具调用，否则第一次出现时会询问是否为该模型启用。自行设为 false 后不再询问。/text-tools 切换当前模型。即使开启，缺少工具所要求意图的调用仍会被拒绝。项目设置不能改此项"
 	},
 	"topK": {
 		"label": "Top-K 采样",
-		"description": "从前 K 个词元中采样（-1 = 提供方默认值）"
+		"description": "从前 K 个 token 中采样（-1 = 提供方默认值）"
 	},
 	"topP": {
 		"label": "Top-P 核采样",
@@ -2075,11 +2077,11 @@
 	},
 	"tui.maxFps": {
 		"label": "最大每秒帧数",
-		"description": "TUI 重绘频率上限，包含流式文本。按键回显保持 30 fps，因此您输入的窗格保持响应"
+		"description": "TUI 重绘频率上限，包含流式文本。按键回显保持 30 fps，因此你输入的窗格保持响应"
 	},
 	"tui.motion": {
 		"label": "动效",
-		"description": "一个开关统一控制旋转指示符、微光、装饰性闪烁/淡入淡出以及设置和启动闪屏。流式文本不受影响（参见最大每秒帧数）。您设置的旋转指示符间隔仍然优先生效"
+		"description": "一个开关统一控制旋转指示符、微光、装饰性闪烁/淡入淡出以及设置和启动闪屏。流式文本不受影响（参见最大每秒帧数）。你设置的旋转指示符间隔仍然优先生效"
 	},
 	"tui.mouse": {
 		"label": "鼠标点击聚焦",
@@ -2087,7 +2089,7 @@
 	},
 	"tui.reactions": {
 		"label": "Agent 回应",
-		"description": "邀请 Agent 用其气泡上的表情徽章对您的消息做出回应"
+		"description": "邀请 Agent 用其气泡上的表情徽章对你的消息做出回应"
 	},
 	"tui.renderEmbeds": {
 		"label": "渲染嵌入的图片和页面",
@@ -2203,7 +2205,7 @@
 	},
 	"worktree.clone": {
 		"label": "将检出克隆为工作树",
-		"description": "通过 `github pr_checkout` 和 bash 中的 `git worktree add` 新建的工作树最初是当前检出的写时复制克隆，以便被忽略的文件一并带过来：构建产物（node_modules、target），以及 .env 文件和签名密钥等被忽略的机密；当文件系统无法克隆时回退为普通检出"
+		"description": "通过 `github pr_checkout` 和 bash 中的 `git worktree add` 新建的工作树最初是当前检出的写时复制克隆，以便被忽略的文件一并带过来：构建产物（node_modules、target），以及 .env 文件和签名密钥等被忽略的密钥；当文件系统无法克隆时回退为普通检出"
 	},
 	"worktree.onExit": {
 		"label": "退出时的工作树",
